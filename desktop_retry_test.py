@@ -1,3 +1,8 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from main import *
 from unittest.mock import patch
 a=app();w=Main()
@@ -22,11 +27,11 @@ Cloud._one=one
 w.share=Demo();w.insert(None,[dict(folder=True,id='root',name='原目录')]);w.setall(True)
 w.custom.setText('我的收藏');w.begin();wait()
 assert w.again.isEnabled() and w.again.text()=='改名并重试' and len(w.rows)==3,w.rows
-if os.getenv('P2T_PREVIEW'):w.account.setText('迅雷 · 演示账号');w.grab().save('docs/retry.png')
+w.grab().save('previews/desktop.png')
 paths.clear()
 def accept():
  dlg=a.activeModalWidget()
- assert isinstance(dlg,QInputDialog)
+ assert isinstance(dlg,TextDialog)
  dlg.setTextValue('新目录');dlg.accept()
 QTimer.singleShot(100,accept);w.again.click();wait()
 assert paths==['/迅雷/稍后看/我的收藏/新目录'] and not w.again.isEnabled(),paths

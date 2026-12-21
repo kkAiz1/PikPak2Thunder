@@ -1,3 +1,8 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from main import *
 from PyQt6.QtTest import QTest
 a=app();w=Main()
@@ -21,7 +26,7 @@ print(w.scanlabel.text())
 assert len(w.hits.items)==4 and w.stack.currentIndex()==3
 w.hits.setData(w.hits.index(0,0),2,Qt.ItemDataRole.CheckStateRole)
 assert w.start.isEnabled()
-if os.getenv('P2T_PREVIEW'):w.account.setText('迅雷 · 演示账号');w.grab().save('docs/desktop.png')
+w.grab().save('previews/Nova-Search.png')
 w.setall(True);assert len(w.choices())==3
 w.find.setText('旅行 ZIP');assert len(w.hits.items)==1 and not w.choices() and w.share.calls==3
 w.find.setText('旅行');w.setall(True)

@@ -8,7 +8,7 @@ HOME=Path(os.environ['LOCALAPPDATA'])/'PikPak2Thunder'/'OpenList'
 EXE_HASH='23578aabc8e04770fc75b705e7ad50f7391b03f6ec7f68957fa89b7b03b3761d'
 child=None
 def installed():return (HOME/'data/data.db').is_file()
-def admin_url():return 'http://127.0.0.1:'+'15244'+'/@manage/storages'
+def admin_url():return 'http://127.0.0.1:15244/@manage/storages'
 def shutdown():
  global child
  if child is not None and child.poll() is None:
@@ -17,6 +17,7 @@ def shutdown():
   except subprocess.TimeoutExpired:pass
  child=None
 class Problem(Exception):pass
+class RateLimit(Problem):pass
 class Rejected(Problem):
  def __init__(self,path):
   self.path=path
@@ -30,6 +31,7 @@ def target(s):
  return '/迅雷'+''.join('/'+clean(k) for k in s.strip().replace('\\','/').split('/') if k)
 class NoRedirect(u.HTTPRedirectHandler):
  def redirect_request(self,*a):raise Problem('网络请求被重定向，请检查系统代理')
+DIRECT=False
 class Share:
  def __init__(self,url,stop=lambda:False):
   m=re.search(r'https://(?:www\.)?mypikpak\.com/s/([\w-]+)(?:/([\w-]+))?',url)
@@ -37,8 +39,11 @@ class Share:
   self.sid,self.sub=m.groups()
   self.stop=stop
   self.cache={}
+  self.guard=threading.RLock();self.local=threading.local();self.proxy=None
   self.code=''
   proxy=u.getproxies_registry().get('https') or u.getproxies_registry().get('http') or u.getproxies().get('https')
+  if DIRECT:proxy=None
+  self.proxy=proxy
   self.mode='系统代理' if proxy else '直连'
   self.opener=u.build_opener(NoRedirect(),u.ProxyHandler({'https':proxy} if proxy else {}))
   self.cid='YUMx5nI8ZU8Ap8pm'
@@ -47,12 +52,16 @@ class Share:
   self.session()
  def fetch(self,url,body=None):
   need(not self.stop(),'已停止')
+  if not hasattr(self.local,'opener'):
+   self.local.opener=u.build_opener(NoRedirect(),u.ProxyHandler({'https':self.proxy} if self.proxy else {}))
   req=u.Request(url,json.dumps(body).encode() if body else None,headers={**self.headers,'Content-Type':'application/json'})
   try:
-   with self.opener.open(req,timeout=20) as r:
+   with self.local.opener.open(req,timeout=20) as r:
     need(r.headers.get_content_type()=='application/json','PikPak 未返回目录数据')
     return json.loads(r.read(12000000))
-  except u.HTTPError as e:raise Problem('PikPak 请求失败 HTTP '+str(e.code)+'，请重新解析或检查代理')
+  except u.HTTPError as e:
+   if e.code==429:raise RateLimit('PikPak 请求过于频繁，请稍后继续扫描')
+   raise Problem('PikPak 请求失败 HTTP '+str(e.code)+'，请重新解析或检查代理')
   except OSError:raise Problem('PikPak 连接失败，请检查系统代理和网络')
  def session(self):
   ts=str(int(time.time()*1000))
@@ -64,24 +73,39 @@ class Share:
   self.headers['X-Captcha-Token']=d['captcha_token']
   self.expire=time.monotonic()+max(30,int(d.get('expires_in',300))-30)
  def ls(self,x=''):
-  if x in self.cache:return self.cache[x]
+  return self.pages(x,lambda rows:None,self.stop)
+ def pages(self,x,emit,stop):
+  with self.guard:
+   lock=self.__dict__.setdefault('_locks',{}).setdefault(x,threading.Lock())
+  with lock:return self._pages(x,emit,stop)
+ def _pages(self,x,emit,stop):
+  with self.guard:
+   cached=self.cache.get(x);code=self.code
+  if cached is not None:
+   emit(cached);return cached
   files=[];seen=set();token=''
   while True:
-   if time.monotonic()>self.expire:self.session()
-   q=p.urlencode(dict(share_id=self.sid,parent_id=x,pass_code_token=self.code,thumbnail_size='SIZE_LARGE',with_audit='true',limit=100,page_token=token))
+   need(not stop(),'已停止')
+   with self.guard:
+    if time.monotonic()>self.expire:self.session()
+   offset=len(files)
+   q=p.urlencode(dict(share_id=self.sid,parent_id=x,pass_code_token=code,thumbnail_size='SIZE_LARGE',with_audit='true',limit=100,page_token=token))
    d=self.fetch('https://api-drive.mypikpak.com/drive/v1/share/detail?'+q)
    need(d.get('share_status')=='OK','分享不可访问：'+str(d.get('share_status_text') or d.get('share_status')))
-   self.code=d.get('pass_code_token') or self.code
+   code=d.get('pass_code_token') or code
    for v in d['files']:
     if not v.get('kind'):continue
     need(v['id'] not in seen and (not x or v['parent_id']==x),'目录分页不一致，请重新解析')
     seen.add(v['id'])
     files.append(dict(name=v['name'],id=v['id'],folder=v['kind']=='drive#folder',size=int(v.get('size') or 0),hash=(v.get('hash') or '').upper()))
+   emit(files[offset:])
    nt=d.get('next_page_token')
    if not nt:break
    need(nt!=token and d['files'],'分页失败')
    token=nt
-  self.cache[x]=files
+  with self.guard:
+   self.cache[x]=files
+   if not x or not self.code:self.code=code
   return files
  def root(self):
   a=self.ls()
@@ -226,7 +250,18 @@ class Cloud:
    finally:srv.shutdown();srv.server_close()
  def transfer(self,plan,stop,report):
   need(self.owner(),'本机 OpenList 已退出')
-  blocked={}
+  blocked={};self.found={}
+  if getattr(self,'cross',False):
+   root='/迅雷/稍后看'
+   stack=[root] if '稍后看' in self.ls('/迅雷') else []
+   while stack and not stop():
+    here=stack.pop()
+    for item in self.ls(here).values():
+     if item.get('is_dir'):stack.append(here+'/'+clean(item['name']))
+     else:
+      sig=identity(dict(size=item.get('size'),hash=(item.get('hash_info') or {}).get('gcid')))
+      if sig:self.found[sig]=here+'/'+item['name']
+
   for dest,group in plan.items():
    if stop():return
    try:
@@ -242,13 +277,30 @@ class Cloud:
    if stop():return
    present=self.ensure(dest)
    if hasattr(self,"opened"):self.opened(dest)
-   todo=[];names=set()
+   todo=[];names=set();known=set();copies={};first={}
+   for item in present.values():
+    if not item.get('is_dir'):
+     sig=identity(dict(size=item.get('size'),hash=(item.get('hash_info') or {}).get('gcid')))
+     if sig:known.add(sig)
+   original_report=report
+   def checked(dest,f,status):
+    if getattr(self,'cross',False) and status in ('已校验','已存在') and identity(f):self.found[identity(f)]=dest+'/'+f['name']
+    original_report(dest,f,status)
+    for other in copies.get(id(f),[]):
+     original_report(dest,other,'重复已跳过' if status in ('已校验','已存在') else '副本待确认')
+   report=checked
    for f in group:
     key=clean(f['name']).casefold()
     if key in present:report(dest,f,'已存在' if match(present[key],f) else '同名冲突')
     elif key in names:report(dest,f,'同名冲突')
-    elif not re.fullmatch('[0-9A-F]{40}',f['hash']) or f['size']<=0:report(dest,f,'无有效 GCID')
-    else:todo.append(f);names.add(key)
+    elif not identity(f):report(dest,f,'无有效 GCID')
+    elif getattr(self,'cross',False) and identity(f) in self.found:
+     f['_duplicate']=self.found[identity(f)][3:];report(dest,f,'重复已跳过')
+    elif identity(f) in known:report(dest,f,'重复已跳过')
+    elif identity(f) and identity(f) in first:
+     copies.setdefault(id(first[identity(f)]),[]).append(f)
+    else:
+     first[identity(f)]=f;todo.append(f);names.add(key)
    for k in range(0,len(todo),50):
     if stop():return
     group=todo[k:k+50]
@@ -272,4 +324,9 @@ class Cloud:
        if not pending:break
       for f in pending:report(dest,f,'未确认秒传')
 def match(i,f):
- return bool(i and not i.get('is_dir') and int(i['size'])==f['size'] and (i.get('hash_info') or {}).get('gcid','').upper()==f['hash'].upper())
+ return bool(identity(f) and i and not i.get('is_dir') and int(i['size'])==f['size'] and (i.get('hash_info') or {}).get('gcid','').upper()==f['hash'].upper())
+
+def identity(f):
+ h=str(f.get('hash') or '').upper()
+ n=int(f.get('size') or 0)
+ if not f.get('folder') and n>0 and re.fullmatch('[A-F0-9]{40}',h) and h!='0'*40:return h,n

@@ -1,11 +1,15 @@
 from core import *
+from panels import Panel
+from jobs import pairing
 from batch import under
+from extras import KINDS,accepts,mark
 from concurrent.futures import Future
 from secrets import token_urlsafe,compare_digest
 from PyQt6.QtWidgets import QDialog,QVBoxLayout,QLabel,QPushButton,QApplication
 from PyQt6.QtCore import Qt,QTimer
 from PyQt6.QtGui import QPixmap
-import qrcode,io
+import qrcode,io,unicodedata
+def folded(s):return unicodedata.normalize("NFKC",s).casefold().strip()
 
 TS=Path(os.environ['ProgramFiles'])/'Tailscale/tailscale.exe'
 def ts(*args):
@@ -14,10 +18,12 @@ def ts(*args):
 class Mobile:
  def __init__(self,w,scan):
   self.w=w;self.scan=scan
-  self.key=token_urlsafe(32);self.lock=threading.Lock()
+  self.key=token_urlsafe(32);self.lock=threading.RLock();self.seen_hash=set();self.folders=0;self.progress=0
   self.ver='';self.items={};self.index=[];self.note='';self.complete=False
   self.abort=threading.Event();self.reading=False;self.sending=False
   self.server=self.proc=None;self.url='';self.info='正在连接 Tailscale…';self.closed=threading.Event()
+ def persist(self,rotate=False):
+  self.key=pairing(HOME.parent/'mobile.dpapi',rotate)
  def gui(self,fn):
   result=Future()
   def call():
@@ -30,14 +36,30 @@ class Mobile:
  def add(self,rows):
   for f,path,parents in rows:
    if f['id'] in self.items:continue
-   self.items[f['id']]=(f,parents)
+   mark(f,self.seen_hash)
+   f['_search']=folded(f['name'])
+   self.folders+=int(f['folder']);self.items[f['id']]=(f,parents)
    self.index.append([f['id'],f['name'],f['folder'],f['size'],path])
  def api(self,d):
   w=self.w;op=d['op']
+  if op=='queue':
+   def manage():
+    action=d.get('action','list');jid=d.get('id','')
+    need(action in ('list','start','pause','resume','remove'),'任务操作无效')
+    if action=='resume':
+     need(not w.busy,'桌面忙')
+     b=w.jobs.restore(jid,w.stop.is_set)
+     if b.rename and 'changes' not in d:return dict(rename=sorted(b.rename))
+     b.remap(d.get('changes',{}));w.work=b;w.execute_batch()
+    elif action!='list':w.queue_action(action,jid)
+    return dict(jobs=w.jobs.listing() if w.jobs else [],active=w.draining)
+   return self.gui(manage)
+  if op=='favorites':
+   return dict(entries=w.favs.edit(d.get('action','list'),d.get('url',''),d.get('name','')))
   if op=='state':
    def state():
     start=max(0,int(d.get('start',0)))
-    return dict(account=w.account.text(),busy=w.busy,task=w.transferring,
+    return dict(account=w.account.text(),update=w.update_status,busy=w.busy,task=w.transferring,
      message=w.msg.text() if w.transferring or w.rows else '',summary=w.summary.text() if w.transferring else '',
      retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
    return self.gui(state)
@@ -47,7 +69,7 @@ class Mobile:
     w.work.remap(d.get('changes',{}));w.execute_batch()
     self.sending=True
    with self.lock:
-    need(not self.reading,'请先结束手机搜索')
+    self.abort.set()
     self.gui(retry)
    return {}
   if op=='clear':
@@ -67,44 +89,66 @@ class Mobile:
    return {}
   with self.lock:
    if op=='load':
-    need(not self.sending and not self.reading,'请先停止搜索或等待任务结束')
+
     share=Share(d['url']);roots=share.root()
+    self.abort.set();self.abort=threading.Event();self.reading=False;self.seen_hash=set();self.folders=0;self.progress=0
     self.ver=token_urlsafe(12);self.items={};self.index=[];self.share=share;self.roots=roots
     self.note=share.mode;self.complete=False
     self.add((f,'/',()) for f in roots)
+    if d.get('preload',True):self.api(dict(op='scan',ver=self.ver))
     return dict(ver=self.ver)
    if op=='page':
-    i=int(d['start']) if d['ver']==self.ver else 0
-    return dict(ver=self.ver,rows=self.index[i:i+600],total=len(self.index),reading=self.reading,note=self.note)
+    same=d['ver']==self.ver
+    i=max(0,int(d['start'])) if same else 0
+    terms=folded(d.get('q','')).split() if same else []
+    path=d.get('path','/') if same else '/'
+    t=d.get('kind',KINDS[0]) if same else KINDS[0]
+    rows=[]
+    while i<len(self.index) and len(rows)<600:
+     row=self.index[i];i+=1
+     if not accepts(self.items[row[0]][0],t):continue
+     if terms:
+      name=self.items[row[0]][0]['_search']
+      if not all(t in name for t in terms):continue
+     elif t==KINDS[0] and row[4]!=path:continue
+     rows.append(row)
+    return dict(ver=self.ver,rows=rows,cursor=i,total=len(self.index),reading=self.reading,note=self.note,progress=self.progress)
    need(self.ver and d['ver']==self.ver,'分享已更换，请刷新')
-   need(not self.sending,'转存中，请稍后再试')
+
    if op=='scan':
     if not self.reading and not self.complete:
      self.abort.clear();self.reading=True
+     abort,share,roots=self.abort,self.share,self.roots
      def publish(rows,n,left,errors):
       with self.lock:
-       self.add(rows);self.note=f'已读 {n} 个目录 · 待查 {left} · 失败 {errors}'
+       if abort is not self.abort:return
+       self.add(rows);self.progress=round(100*(n+errors)/max(1,n+errors+left));self.note=f'{len(self.index)-self.folders} 文件 · {self.folders} 目录 · 待查 {left} · 失败 {errors}'
      def run():
       try:
-       stopped,errors=self.scan(self.share,self.roots,self.abort.is_set,publish)
+       stopped,errors=self.scan(share,roots,abort.is_set,publish)
+       if abort is not self.abort:return
        self.complete=not stopped and not errors
-       self.note=('已暂停 · ' if stopped else '搜索完成 · ')+self.note
-      finally:self.reading=False
+       self.note=errors[0] if errors and errors[0].startswith('请求过于频繁') else ('已暂停 · ' if stopped else '搜索完成 · ')+self.note
+      finally:
+       if abort is self.abort:self.reading=False
      threading.Thread(target=run,daemon=True).start()
     return {}
    if op=='open':
-    need(not self.reading,'请先停止搜索')
+
     k=d['id'];f,parents=self.items[k];need(f['folder'],'请选择目录')
     row=next(x for x in self.index if x[0]==k)
     self.add((v,row[4].rstrip('/')+'/'+f['name'],parents+(k,)) for v in self.share.ls(k))
     return {}
-   need(op=='send' and not self.reading,'请先停止搜索，再转存')
+   need(op in ('send','enqueue'),'未知操作')
    ids=set(d['ids']);need(ids and ids<=self.items.keys(),'请重新选择文件')
    choices=[f for k,(f,parents) in self.items.items() if k in ids and not ids.intersection(parents)]
    path=d['path'].strip()
    def begin():
+    request=(choices,self.share,path,d.get('custom',''))
+    if op=='enqueue':return w.enqueue(request,bool(d.get('cross')))
     need(not w.busy,'电脑端忙，请稍后再试')
-    w.begin((choices,self.share,path,d.get('custom','')))
+    self.abort.set()
+    w.begin(request,bool(d.get('cross')))
     self.sending=w.transferring
     need(self.sending,'无法开始任务')
    self.gui(begin);return {}
@@ -165,13 +209,13 @@ class Mobile:
   self.closed.set();self.abort.set()
   if self.proc and self.proc.poll() is None:self.proc.terminate()
  def dialog(self):
-  d=QDialog(self.w);d.setWindowTitle('手机访问');v=QVBoxLayout(d);v.setContentsMargins(24,20,24,20)
+  d=Panel(self.w);d.setWindowTitle('手机访问');v=QVBoxLayout(d);v.setContentsMargins(24,20,24,20)
   v.addWidget(QLabel('手机连接同一 Tailscale 网络后，用相机扫码'))
   qr=QLabel();qr.setAlignment(Qt.AlignmentFlag.AlignCenter);v.addWidget(qr)
   status=QLabel();status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);v.addWidget(status)
-  v.addWidget(QLabel('二维码可操作网盘，请勿分享。电脑端退出后失效。'))
+  v.addWidget(QLabel('长期配对 · 请勿分享二维码。换码可撤销全部手机。'))
   b=QPushButton('撤销全部配对并更换二维码');v.addWidget(b)
-  def rotate():self.key=token_urlsafe(32);update()
+  def rotate():self.persist(True);update()
   def update():
    status.setText(self.url or self.info);qr.clear()
    if self.url:

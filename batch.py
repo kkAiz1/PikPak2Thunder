@@ -1,6 +1,6 @@
 from core import *
 ROOT='/迅雷/稍后看'
-OK={'已校验','已存在'}
+OK={'已校验','已存在','重复已跳过'}
 
 def under(value):
  value=value.strip().replace('\\','/')
@@ -13,7 +13,7 @@ def reason(e):
 
 class Batch:
  def __init__(self,share,choices,destination,custom):
-  self.share=share;self.todo={};self.unread=[];self.errors={};self.rename=set()
+  self.cross=False;self.share=share;self.todo={};self.unread=[];self.errors={};self.rename=set()
   self.finished=[];self.created=set()
   count=sum(bool(f['folder']) for f in choices)
   base=under(custom) if count else ROOT
@@ -55,6 +55,8 @@ class Batch:
     folders=[(p+'/'+clean(x['name']),x) for x in children if x['folder']]
     self.todo.setdefault(p,[]).extend(x for x in children if not x['folder'])
     pending.extend(folders)
+    if hasattr(self,'checkpoint'):
+     self.checkpoint(False,pending)
    except Exception as e:
     self.unread.append((p,f));self.errors[p]=reason(e)
   total=sum(len(fs) or 1 for fs in self.todo.values())+len(self.unread)
@@ -67,6 +69,7 @@ class Batch:
    done.add(id(f))
    if s in OK:self.finished.append((p,f,s))
    record(p,f,s)
+   if hasattr(self,"checkpoint"):self.checkpoint()
   def issue(p,e):
    self.errors[p]=reason(e)
    if isinstance(e,Rejected) and e.path.startswith(ROOT+'/'):self.rename.add(e.path)
@@ -74,6 +77,13 @@ class Batch:
   try:
    if self.todo and not stop():
     c=cloud();c.issue=issue;c.opened=opened.add
+    c.cross=self.cross
+    if hasattr(self,'jid'):
+     sid=c.thunder();need(sid,'请连接迅雷')
+     account=json.loads(c.api('admin/storage/get?id='+str(int(sid)))['addition']).get('username')
+     need(account,'无法核对迅雷账号')
+     need(not getattr(self,'account','') or self.account==account,'原任务的迅雷账号不一致')
+     self.account=account;self.checkpoint(True)
     c.transfer(self.todo,stop,report)
   except Exception as e:failure=reason(e)
   good={id(f) for _,f,_ in self.finished}

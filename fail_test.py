@@ -1,3 +1,8 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from core import *
 import core
 sample=dict(name='offline-test.mp4',hash='B'*40,size=1024,folder=False)

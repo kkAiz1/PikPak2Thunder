@@ -1,14 +1,22 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from main import *
-import mobile,traceback
+import mobile,traceback,tempfile
 from playwright.sync_api import sync_playwright
 a=app();w=Main();w.mobile=m=mobile.Mobile(w,scan)
+td=tempfile.TemporaryDirectory();w.open_jobs(Path(td.name)/'test.db');w.favs=Favorites(Path(td.name)/'fav.json')
 def f(i,n,d=False):return dict(id=i,name=n,folder=d,size=202417213,hash='A'*40)
 class Demo:
- def __init__(self,url):self.mode='系统代理'
+ def __init__(self,url):self.mode='系统代理';self.sid='demo';self.sub=None
  def root(self):return [f('a','旅行影像',True),f('b','海岸日记.mp4'),f('c','城市漫步',True)]
  def ls(self,k):return [f('g','旅行日记.mp4')] if k=='a' else []
 mobile.Share=Demo
 Cloud.__init__=lambda self:None
+Cloud.thunder=lambda self:1
+Cloud.api=lambda *a:{'addition':'{"username":"demo"}'}
 Cloud.ls=lambda self,p:{'folder':dict(name='相册',is_dir=True)}
 plans=[]
 def transfer(self,plan,stop,report):
@@ -43,20 +51,33 @@ def test():
    p.goto(m.url+'#'+m.key);p.reload()
    p.wait_for_selector('text=已连接')
    p.fill('#url','https://mypikpak.com/s/demo');p.click('#parse');p.wait_for_selector('.row')
-   if os.getenv('P2T_PREVIEW'):p.screenshot(path='docs/mobile.png',full_page=True)
+   p.screenshot(path='previews/Nova-Web.png')
    assert p.evaluate('document.body.scrollWidth<=innerWidth')
-   p.click('#pick');p.click('#folders button');p.wait_for_selector('#location:has-text("相册")');p.click('#choose')
+   p.click('#theme');p.click('#clayBtn');p.wait_for_selector('text=黏土拟物')
+   p.screenshot(path='previews/Nova-Mobile-Clay.png')
+   p.reload();p.wait_for_selector('.row')
+   assert p.locator('#theme').inner_text()=='黏土拟物'
+   p.click('#theme');p.click('#auroraBtn');p.fill('#url','https://mypikpak.com/s/demo')
+   p.select_option('#sort','名称降序');p.select_option('#sort','默认顺序')
+   p.click('.row:nth-child(1) input');p.click('#enqueue');p.wait_for_selector('text=已加入，打开任务队列开始')
+   p.click('#queue');p.wait_for_selector('#jobsList button');p.click('#closeJobs')
+   p.click('#favorites');p.click('#addfav');p.fill('#askInput','演示收藏');p.click('#askOk');p.wait_for_selector('#stars button');p.click('#donefav')
+   p.select_option('#kind','视频');p.wait_for_selector('text=匹配 2 项')
+   p.select_option('#kind','重复副本');p.wait_for_selector('text=匹配 1 项')
+   p.select_option('#kind','全部类型');p.wait_for_selector('text=城市漫步')
+   p.click('summary');p.click('#pick');p.click('#folders button');p.wait_for_selector('#location:has-text("相册")');p.click('#choose')
    p.fill('#q','旅行日记');p.wait_for_selector('.row input');p.click('.row input')
    p.click('#back');p.click('.row:nth-child(1) input');p.click('.row:nth-child(2) input')
    p.fill('#custom','我的目录')
-   p.click('#send');p.wait_for_selector('#actions');p.reload();p.click('#results')
+   p.click('#send');p.click('#askOk');p.wait_for_selector('#actions');p.reload();p.click('#results')
    p.wait_for_selector('text=2 项',timeout=9000)
    assert set(plans[0])=={'/迅雷/稍后看/我的目录','/迅雷/稍后看/相册'}
-   p.wait_for_selector('#retry')
-   p.click('#retry');p.wait_for_selector('text=新目录')
+   p.wait_for_selector('#retry');p.screenshot(path='previews/Nova-Results.png')
+   p.click('#retry');p.fill('#askInput','新目录');p.click('#askOk');p.click('#askOk');p.wait_for_selector('text=新目录')
    assert len(plans)==2 and set(plans[1])=={'/迅雷/稍后看/新目录'}
    assert len(w.rows)==2 and not w.work.pending()
-   p.click('#clear');p.wait_for_selector('text=暂无转存结果')
+   p.select_option('#outcome','成功');p.select_option('#outcome','全部结果')
+   p.click('#clear');p.click('#askOk');p.wait_for_selector('text=暂无转存结果')
    b.close()
   print('mobile OK');success.append(1)
  except:traceback.print_exc()

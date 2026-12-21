@@ -1,3 +1,8 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from batch import *
 from unittest.mock import patch,MagicMock
 def file(n):return dict(name=n,folder=False,id=n,hash='A'*40,size=100)

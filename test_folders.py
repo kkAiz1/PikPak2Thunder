@@ -1,3 +1,8 @@
+import os,tempfile
+from pathlib import Path
+_test_home=tempfile.TemporaryDirectory()
+os.environ['LOCALAPPDATA']=_test_home.name
+Path('previews').mkdir(exist_ok=True)
 from main import *
 a=app();w=Main()
 def folder(n):return dict(name=n,id=n,folder=True)
@@ -25,3 +30,4 @@ w.insert(p,w.share.ls('合集'));w.setall(False)
 p.child(0).setCheckState(0,C.Checked);test({'/迅雷/稍后看/相册':['照片.jpg']})
 w.setall(False);w.insert(p.child(0),w.share.ls('相册'));p.child(0).child(0).setCheckState(0,C.Checked);test({'/迅雷/稍后看/单个文件':['照片.jpg']})
 w.setall(True);test({**expected,'/迅雷/稍后看/单个文件':['单独.mp4']})
+w.tab(0);w.resize(810,610);w.grab().scaledToWidth(650,Qt.TransformationMode.SmoothTransformation).save('previews/small.png')
