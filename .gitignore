@@ -1,0 +1,12 @@
+# Default deny. Keep application data and exports out of Git.
+*
+!/.gitignore
+!/README.md
+!/LICENSE.txt
+!/requirements.txt
+!/main.py
+!/core.py
+!/vault.py
+!/search_test.py
+!/test_folders.py
+!/fail_test.py
