@@ -1,4 +1,5 @@
 from core import *
+from batch import Batch,ROOT,under
 import csv, math
 from collections import Counter
 from PyQt6.QtCore import *
@@ -224,13 +225,14 @@ class Main(QWidget):
  invoke=pyqtSignal(object)
  def __init__(self):
   super().__init__()
+  self.work=None;self.batch=uuid.uuid4().hex;self.transferring=False;self.mobile=None
   self.busy=False;self.stop=threading.Event();self.rows=[];self.share=None;self.waitclose=False;self.loaded=set()
   self.invoke.connect(lambda fn:fn(),Qt.ConnectionType.QueuedConnection)
   self.setWindowFlag(Qt.WindowType.FramelessWindowHint,True)
   self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
   self.setMouseTracking(True)
   self.setWindowTitle('PikPak2Thunder  ·  便携版');self.setWindowIcon(QIcon(logo()))
-  self.setMinimumSize(836,610);self.resize(1060,770)
+  self.setMinimumSize(945,610);self.resize(1060,770)
   screen=self.screen().availableGeometry();self.resize(min(1060,screen.width()-28),min(770,screen.height()-48))
   l=box(self,True,11);l.setContentsMargins(26,18,26,17)
   h=box(gap=7);l.addLayout(h)
@@ -242,6 +244,7 @@ class Main(QWidget):
   h.addWidget(self.account)
   self.net=label('自动代理','color:#555555;font-size:12px')
   h.addWidget(self.net)
+  h.addWidget(button("手机访问",lambda:self.mobile and self.mobile.dialog(),None,"nav"))
   self.movebtn=button('授权迁移',self.migrate,'shield','nav')
   self.managebtn=button('OpenList',self.manage,'out','nav')
   h.addWidget(self.movebtn);h.addWidget(self.managebtn)
@@ -251,13 +254,15 @@ class Main(QWidget):
   form=Glass();l.addWidget(form);v=box(form,True,10);v.setContentsMargins(22,17,22,21)
   self.link=QLineEdit();self.link.setClearButtonEnabled(True);self.link.setPlaceholderText('粘贴 PikPak 分享链接   https://mypikpak.com/s/…')
   self.link.returnPressed.connect(self.load)
-  self.dst=QLineEdit('/云端转存/单个文件');self.dst.setToolTip('输入云盘路径，缺少的文件夹会在转存时创建')
+  self.dst=QLineEdit('/稍后看/单个文件');self.dst.setToolTip('输入云盘路径，缺少的文件夹会在转存时创建')
   self.parse=button('解析链接',self.load,'next','blue');self.browse=button('选择目录',self.pick,'folder')
   for title,k,e,b in [('分享链接','link',self.link,self.parse),('单个文件','cloud',self.dst,self.browse)]:
    row=box(gap=11);v.addLayout(row)
    pic=label('');pic.setPixmap(icon(k,'#444444').pixmap(21,21));row.addWidget(pic)
    row.addWidget(label(title,'font-weight:bold;'));row.addWidget(e,1);b.setFixedWidth(125);row.addWidget(b)
-  v.addWidget(label('整夹保存    /云端转存/原文件夹名    ·    自动创建并保留全部子目录，单独勾选的文件使用上方路径','color:#505050;font-size:13px'))
+  row=box(gap=10);v.addLayout(row);row.addWidget(label('整夹保存   /稍后看/','font-weight:bold'))
+  self.custom=QLineEdit();self.custom.setPlaceholderText('留空保留原名 · 单选可改名，多选为共同上级目录')
+  row.addWidget(self.custom,1);row.addWidget(button('恢复原名',self.custom.clear))
   content=Glass();l.addWidget(content,1)
   v=box(content,True,10);v.setContentsMargins(17,14,17,16)
   row=box(gap=4);v.addLayout(row)
@@ -269,11 +274,12 @@ class Main(QWidget):
   self.find.setFixedWidth(228);self.find.setStyleSheet('min-height:32px;font-size:13px;padding-left:32px;padding-right:29px;')
   self.find.textChanged.connect(self.filter);row.addWidget(self.find)
   self.all=button('全选',lambda:self.setall(True),None,'flat');self.none=button('清空',lambda:self.setall(False),None,'flat')
-  self.erase=button('清空记录',self.clear_results,'trash');self.erase.setToolTip('仅清空当前列表，保留云盘文件和已导出的 CSV')
+  self.erase=button('清空记录',self.clear_results,'trash');self.erase.setToolTip('清除本次列表和重试队列，保留网盘文件和已导出的 CSV')
+  self.again=button("重试失败及未处理",self.retry_batch)
   self.export=button('导出结果',self.save,'export')
-  for b in [self.all,self.none,self.erase,self.export]:row.addWidget(b)
+  for b in [self.all,self.none,self.again,self.erase,self.export]:row.addWidget(b)
   self.stack=QStackedWidget();v.addWidget(self.stack,1)
-  self.src=tree(['名称','类型','大小']);self.log=tree(['名称','大小','状态']);self.log.setRootIsDecorated(False)
+  self.src=tree(['名称','类型','大小']);self.log=tree(['名称','大小','状态']);self.log.setRootIsDecorated(False);self.log.setColumnWidth(2,300)
   self.src.itemExpanded.connect(self.expand);self.src.itemChanged.connect(self.changed)
   self.stack.addWidget(self.src);self.stack.addWidget(self.log)
   self.blank=QWidget();v=box(self.blank,True,5);v.setContentsMargins(0,0,0,6);v.addStretch()
@@ -323,9 +329,11 @@ class Main(QWidget):
   self.run(read,self.account.setText,lambda:self.account.setText('迅雷 · 未连接'))
  def clear_results(self):
   if self.busy or not self.rows:return
-  self.rows.clear();self.log.clear();self.progress.reset()
+  self.work=None;self.batch=uuid.uuid4().hex;self.rows.clear();self.log.clear();self.progress.reset()
   self.count();self.tab(1);self.status('已清空本次转存记录，云盘文件和已导出的清单不受影响')
  def result_actions(self):
+  self.again.setEnabled(bool(not self.busy and self.work and self.work.pending()))
+  self.again.setText('改名并重试' if not self.busy and self.work and self.work.rename else '重试失败及未处理')
   for b in [self.erase,self.export]:b.setEnabled(bool(self.rows) and not self.busy)
  def toggle_max(self):
   if self.isMaximized():self.showNormal()
@@ -376,7 +384,7 @@ class Main(QWidget):
  def tab(self,j):
   for i,b in enumerate(self.tabs):b.setChecked(i==j)
   for b in [self.find,self.all,self.none]:b.setVisible(j==0)
-  self.erase.setVisible(j==1);self.export.setVisible(j==1);self.result_actions()
+  self.again.setVisible(j==1);self.erase.setVisible(j==1);self.export.setVisible(j==1);self.result_actions()
   empty=not (self.src if not j else self.log).topLevelItemCount()
   self.stack.setCurrentIndex(3 if j==0 and self.query else (2 if empty else j))
   self.all.setText(('全选当前' if self.scanning else '全选结果') if self.query else '全选')
@@ -390,8 +398,11 @@ class Main(QWidget):
  def closeEvent(self,e):
   if self.busy:self.waitclose=True;self.cancel();e.ignore()
  def lock(self,b):
+  if not b and self.transferring:
+   self.transferring=False
+   if self.mobile:self.mobile.sending=False
   self.busy=b
-  for w in (self.movebtn,self.managebtn,self.link,self.dst,self.parse,self.browse,self.all,self.none,self.export,self.cta,self.src,self.find):w.setEnabled(not b)
+  for w in (self.movebtn,self.managebtn,self.link,self.dst,self.custom,self.parse,self.browse,self.all,self.none,self.export,self.cta,self.src,self.find):w.setEnabled(not b)
   self.retry.setEnabled(not b);self.view.setEnabled(not b);self.find.setEnabled(not b and bool(self.share));self.all.setEnabled(not b);self.halt.setVisible(b);self.start.setEnabled(not b and bool(self.choices()))
   self.account.setEnabled(not b);self.result_actions()
   if not b and self.waitclose:QTimer.singleShot(0,self.close)
@@ -612,7 +623,7 @@ class Main(QWidget):
  def pick(self):
   dlg=QDialog(self);dlg.setWindowTitle('选择迅雷目录');dlg.resize(540,450)
   l=box(dlg,True,10,18);row=box();l.addLayout(row)
-  path=label('/');lst=QListWidget();error=label('');l.addWidget(lst);l.addWidget(error)
+  path=label('/稍后看');lst=QListWidget();error=label('');l.addWidget(lst);l.addWidget(error)
   def visit(s):
    if self.busy:return
    error.setText('读取中…');ok.setEnabled(False);lst.clear()
@@ -622,56 +633,56 @@ class Main(QWidget):
    self.run(lambda:Cloud().ls(target(s)),display,lambda:error.setText('读取失败，请检查 OpenList 中的迅雷挂载'))
   def chosen():
    return path.text().rstrip('/')+'/'+lst.currentItem().text() if lst.currentItem() else path.text()
-  row.addWidget(button('上一级',lambda:visit(path.text().rsplit('/',1)[0] or '/'),'up'));row.addWidget(path,1)
+  row.addWidget(button('上一级',lambda:visit(path.text().rsplit('/',1)[0] if path.text()!='/稍后看' else '/稍后看'),'up'));row.addWidget(path,1)
   ok=button('确定',dlg.accept,'folder','blue');l.addWidget(ok)
-  lst.itemDoubleClicked.connect(lambda _:visit(chosen()));visit('/')
+  lst.itemDoubleClicked.connect(lambda _:visit(chosen()));visit('/稍后看')
   if dlg.exec():self.dst.setText(chosen())
- def begin(self):
-  if self.scanning and self.query and self.choices():
+ def begin(self,remote=None):
+  remote=isinstance(remote,tuple) and remote
+  if not remote and self.scanning and self.query and self.choices():
    self.after_scan=True;self.stop.set()
    for w in [self.find,self.view,self.start,self.all,self.none]:w.setEnabled(False)
    self.status('正在结束搜索，将转存已选项目…');return
-  choices=self.choices()
+  choices,share,destination,custom=remote or (self.choices(),self.share,self.dst.text(),self.custom.text())
   if not choices or self.busy:return
-  try:
-   base=None
-   if any(not f['folder'] for f in choices):
-    need(self.dst.text().strip(),'请填写单个文件的保存位置');base=target(self.dst.text())
+  try:self.work=Batch(share,choices,destination,custom)
+  except Problem as e:
+   if remote:raise
+   self.status(str(e));return
+  self.execute_batch()
+ def retry_batch(self):
+  if self.busy or not self.work or not self.work.pending():return
+  batch=self.batch;changes={}
+  for p in sorted(self.work.rename):
+   name,ok=QInputDialog.getText(self,'修改目标目录名','迅雷拒绝创建 '+p[3:]+'\n输入新名称，留空按原名重试。仅修改本次目标。',text=p.split('/')[-1])
+   if not ok or batch!=self.batch or self.busy:return
+   changes[p]=name
+  try:self.work.remap(changes)
   except Problem as e:self.status(str(e));return
+  self.execute_batch()
+ def execute_batch(self):
+  work=self.work
+  self.batch=uuid.uuid4().hex;self.transferring=True
   self.debounce.stop();self.rows=[];self.log.clear();self.tab(1);self.status('正在读取所选项目…')
+  offset=0
   def progress(n):
    self.progress.setRange(0,max(1,n));self.progress.setValue(0);self.summary.setText(f'已处理 0 / {n}')
   def record(path,f,s):
    name=f['name'];self.rows.append((s,name,path[3:] or '/',f['size'],f['hash']))
-   item=QTreeWidgetItem(self.log,[name,size(f['size']),s]);item.setToolTip(0,path+'/'+name)
+   item=QTreeWidgetItem(self.log,[name,size(f['size']),s]);item.setToolTip(0,path+'/'+name);item.setToolTip(2,s)
    item.setForeground(2,QColor('#585858' if s in ('已校验','已存在') else '#616161'))
-   self.stack.setCurrentIndex(1) if self.tabs[1].isChecked() else None;self.log.scrollToItem(item);self.progress.setValue(len(self.rows))
-   self.summary.setText(f'已处理 {len(self.rows)} / {self.progress.maximum()}')
+   self.stack.setCurrentIndex(1) if self.tabs[1].isChecked() else None;self.log.scrollToItem(item);self.progress.setValue(len(self.rows)-offset)
+   self.summary.setText(f'已处理 {len(self.rows)-offset} / {self.progress.maximum()}')
+  for previous in work.finished:record(*previous)
+  offset=len(self.rows)
   def job():
-   plan={};seen=set()
-   def walk(path,items):
-    plan.setdefault(path,[])
-    for f in items:
-     need(not self.stop.is_set(),'已停止');name=clean(f['name'])
-     if f['folder']:
-      need(f['id'] not in seen,'检测到重复目录');seen.add(f['id'])
-      self.invoke.emit(lambda a=name:self.status('正在读取 '+a))
-      walk(path+'/'+name,self.share.ls(f['id']))
-     else:plan[path].append(f)
-   for entry in choices:
-    if entry['folder']:
-     name=clean(entry['name'])
-     seen.add(entry['id'])
-     need(not self.stop.is_set(),'已停止')
-     walk(target('/云端转存')+'/'+name,self.share.ls(entry['id']))
-    else:walk(base,[entry])
-   total=sum(map(len,plan.values()))
-   self.invoke.emit(lambda:progress(total));self.invoke.emit(lambda:self.status('正在核对迅雷文件…'))
-   Cloud().transfer(plan,self.stop.is_set,lambda *args:self.invoke.emit(lambda:record(*args)))
-   return total
+   return work.run(self.stop.is_set,lambda n:self.invoke.emit(lambda:progress(n)),lambda *args:self.invoke.emit(lambda:record(*args)),Cloud)
   def done(n):
-   self.summary.setText(('已停止' if self.stop.is_set() else '处理完成')+f'   {len(self.rows)} / {n}')
-   self.status('    '.join(f'{k} {v}' for k,v in Counter(r[0] for r in self.rows).items()) or '没有文件')
+   pending=work.pending()
+   self.summary.setText(('已停止' if self.stop.is_set() else '有待重试项目' if pending else '处理完成')+f'   本次 {n} 项')
+   counts=Counter(r[0] if r[0] in ('已校验','已存在','目录已就绪','未处理') else '失败' for r in self.rows)
+   self.status(('含敏感词的目录可点击「改名并重试」  ·  ' if work.rename else '')+'    '.join(f'{k} {v}' for k,v in counts.items()))
+   self.result_actions()
   self.run(job,done)
  def save(self):
   if not self.rows:self.status('暂无结果');return
@@ -726,9 +737,23 @@ if __name__=='__main__':
     finally:shutdown()
   except Exception:sys.exit(3)
  else:
+  from mobile import Mobile
+  w.mobile=Mobile(w,scan)
+  a.aboutToQuit.connect(w.mobile.close)
+  threading.Thread(target=w.mobile.start,daemon=True).start()
   w.show()
+  if QSystemTrayIcon.isSystemTrayAvailable():
+   tray=QSystemTrayIcon(w.windowIcon(),w);tray.setToolTip("PikPak2Thunder · 手机访问")
+   menu=QMenu()
+   def restore_window():
+    w.showNormal();w.raise_();w.activateWindow()
+   menu.addAction("显示窗口",restore_window);menu.addAction("手机访问",w.mobile.dialog);menu.addAction("退出",w.close)
+   tray.setContextMenu(menu)
+   tray.activated.connect(lambda reason:restore_window() if reason==QSystemTrayIcon.ActivationReason.Trigger else None)
+   tray.show()
+   QShortcut(QKeySequence("Ctrl+M"),w,activated=w.hide)
+  if '--pair' in sys.argv:QTimer.singleShot(1300,w.mobile.dialog)
   if '--export' in sys.argv and (installed()):QTimer.singleShot(300,lambda:w.credentials('export'))
   elif not installed():QTimer.singleShot(300,w.migrate)
   else:QTimer.singleShot(0,w.account_refresh)
   sys.exit(a.exec())
-

@@ -21,7 +21,7 @@ print(w.scanlabel.text())
 assert len(w.hits.items)==4 and w.stack.currentIndex()==3
 w.hits.setData(w.hits.index(0,0),2,Qt.ItemDataRole.CheckStateRole)
 assert w.start.isEnabled()
-
+if os.getenv('P2T_PREVIEW'):w.account.setText('迅雷 · 演示账号');w.grab().save('docs/desktop.png')
 w.setall(True);assert len(w.choices())==3
 w.find.setText('旅行 ZIP');assert len(w.hits.items)==1 and not w.choices() and w.share.calls==3
 w.find.setText('旅行');w.setall(True)
@@ -29,8 +29,8 @@ plans=[]
 Cloud.__init__=lambda self:None
 Cloud.transfer=lambda self,plan,*args:plans.append(plan)
 w.begin();wait()
-assert len(plans[0]['/迅雷/云端转存/山海旅行'])==2
-assert len(plans[0]['/迅雷/云端转存/单个文件'])==2
+assert len(plans[0]['/迅雷/稍后看/山海旅行'])==2
+assert len(plans[0]['/迅雷/稍后看/单个文件'])==2
 w.tab(0);w.find.clear();assert w.stack.currentIndex()==0 and not w.choices()
 w.indexed=False;w.find.setText('作品集');w.search()
 for _ in range(10):

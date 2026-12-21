@@ -17,12 +17,11 @@ def test(want):
  assert got==want,got
  print('OK',got)
 p.setCheckState(0,C.Checked);w.dst.clear()
-expected={'/迅雷/云端转存/合集':['视频.mp4'],'/迅雷/云端转存/合集/相册':['照片.jpg'],'/迅雷/云端转存/合集/空目录':[]}
+expected={'/迅雷/稍后看/合集':['视频.mp4'],'/迅雷/稍后看/合集/相册':['照片.jpg'],'/迅雷/稍后看/合集/空目录':[]}
 test(expected)
-w.dst.setText('/云端转存/单个文件');q.setCheckState(0,C.Checked)
-test({**expected,'/迅雷/云端转存/单个文件':['单独.mp4']})
+w.dst.setText('/稍后看/单个文件');q.setCheckState(0,C.Checked)
+test({**expected,'/迅雷/稍后看/单个文件':['单独.mp4']})
 w.insert(p,w.share.ls('合集'));w.setall(False)
-p.child(0).setCheckState(0,C.Checked);test({'/迅雷/云端转存/相册':['照片.jpg']})
-w.setall(False);w.insert(p.child(0),w.share.ls('相册'));p.child(0).child(0).setCheckState(0,C.Checked);test({'/迅雷/云端转存/单个文件':['照片.jpg']})
-w.setall(True);test({**expected,'/迅雷/云端转存/单个文件':['单独.mp4']})
-
+p.child(0).setCheckState(0,C.Checked);test({'/迅雷/稍后看/相册':['照片.jpg']})
+w.setall(False);w.insert(p.child(0),w.share.ls('相册'));p.child(0).child(0).setCheckState(0,C.Checked);test({'/迅雷/稍后看/单个文件':['照片.jpg']})
+w.setall(True);test({**expected,'/迅雷/稍后看/单个文件':['单独.mp4']})

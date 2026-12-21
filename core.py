@@ -17,6 +17,10 @@ def shutdown():
   except subprocess.TimeoutExpired:pass
  child=None
 class Problem(Exception):pass
+class Rejected(Problem):
+ def __init__(self,path):
+  self.path=path
+  super().__init__('目录名含敏感词，请改名：'+path.split('/')[-1])
 def need(cond,msg):
  if not cond:raise Problem(msg)
 def clean(s):
@@ -166,6 +170,12 @@ class Cloud:
    c.request('GET' if body is None else 'POST','/api/'+route,json.dumps(body).encode() if body is not None else None,{'Authorization':self.auth,'Content-Type':'application/json'})
    d=json.loads(c.getresponse().read())
   finally:c.close()
+  if d['code']!=200 and route=='fs/mkdir':
+   detail=str(d.get('message',''))
+   if 'file_rename_sensitive' in detail or '敏感词' in detail:raise Rejected(body['path'])
+   for code,msg in [('space_not_enough','空间不足'),('permission denied','无创建权限'),('file_name_invalid','目录名称无效'),('file_already_exists','目录已存在')]:
+    if code in detail.lower():raise Problem(msg+'：'+body['path'].split('/')[-1])
+   raise Problem('创建目录失败 ('+str(d['code'])+')：'+body['path'].split('/')[-1])
   if d['code']!=200:raise Problem('OpenList '+route.split('?')[0]+' 请求失败 ('+str(d['code'])+')，请检查迅雷挂载、空间与权限')
   return d.get('data')
  def ls(self,path):
@@ -216,9 +226,22 @@ class Cloud:
    finally:srv.shutdown();srv.server_close()
  def transfer(self,plan,stop,report):
   need(self.owner(),'本机 OpenList 已退出')
+  blocked={}
+  for dest,group in plan.items():
+   if stop():return
+   try:
+    for path,e in blocked.items():
+     if dest==path or dest.startswith(path+'/'):raise e
+    self._one({dest:group},stop,report)
+   except Exception as e:
+    if isinstance(e,Rejected):blocked[e.path]=e
+    if not hasattr(self,'issue'):raise
+    self.issue(dest,e)
+ def _one(self,plan,stop,report):
   for dest,group in plan.items():
    if stop():return
    present=self.ensure(dest)
+   if hasattr(self,"opened"):self.opened(dest)
    todo=[];names=set()
    for f in group:
     key=clean(f['name']).casefold()

@@ -1,3 +1,5 @@
 PyQt6==6.7.1
 psutil==7.2.2
 cryptography==50.0.0
+qrcode==8.3.1
+pillow==12.3.0

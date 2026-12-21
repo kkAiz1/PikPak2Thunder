@@ -10,3 +10,13 @@
 !/search_test.py
 !/test_folders.py
 !/fail_test.py
+!/batch.py
+!/mobile.py
+!/phone.html
+!/web_test.py
+!/desktop_retry_test.py
+!/retry_test.py
+!/docs/
+!/docs/desktop.png
+!/docs/mobile.png
+!/docs/retry.png
