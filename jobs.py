@@ -26,11 +26,19 @@ class LazyShare:
 
 class Jobs:
  def __init__(self,path):
-  path.parent.mkdir(parents=True,exist_ok=True);self.path=path
+  self.mem=None
+  if path==':memory:':
+   self.mem=sqlite3.connect(':memory:',check_same_thread=False)
+   self.guard=threading.RLock()
+   self.mem.execute('PRAGMA temp_store=MEMORY')
+  else:path.parent.mkdir(parents=True,exist_ok=True)
+  self.path=path
   self.sql('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,title BLOB,status TEXT,data BLOB)')
   self.sql("UPDATE jobs SET status='已中断' WHERE status='执行中'")
   self.sql('PRAGMA secure_delete=ON')
  def sql(self,query,*args):
+  if self.mem is not None:
+   with self.guard,self.mem:return self.mem.execute(query,args).fetchall()
   with closing(sqlite3.connect(self.path)) as db,db:
    return db.execute(query,args).fetchall()
  def listing(self):

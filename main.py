@@ -122,6 +122,10 @@ def motion():
   return bool(enabled.value)
  return True
 class PressButton(QPushButton):
+ def sizeHint(self):
+  hint=super().sizeHint()
+  if self.text() and not self.icon().isNull() and self.objectName()!='rail':hint.setWidth(hint.width()+6)
+  return hint
  def __init__(self,text):
   super().__init__(text)
   self.zoom=1.;self.anim=QVariantAnimation(self)
@@ -166,6 +170,13 @@ class PressButton(QPushButton):
    p.setPen(QColor('#ffffff' if self.isChecked() else '#e1e3f4' if self.isEnabled() else '#a8aabc'))
    if light():p.setPen(QColor('#94375c' if self.isChecked() else '#643f5c'))
    p.drawText(self.rect().adjusted(45,0,-3,0),Qt.AlignmentFlag.AlignVCenter,self.text().strip())
+  elif self.text() and not self.icon().isNull():
+   gap=9;sz=self.iconSize()
+   tw=self.fontMetrics().horizontalAdvance(self.text())
+   left=max(2,(self.width()-tw-sz.width()-gap)//2)
+   self.icon().paint(p,QRect(left,(self.height()-sz.height())//2,sz.width(),sz.height()),Qt.AlignmentFlag.AlignCenter,QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
+   p.setPen(opt.palette.color(QPalette.ColorRole.ButtonText))
+   p.drawText(self.rect().adjusted(left+sz.width()+gap,0,-2,0),Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignLeft,self.text())
   else:p.drawControl(QStyle.ControlElement.CE_PushButtonLabel,opt)
   p.end()
 
@@ -204,6 +215,8 @@ class Glass(QWidget):
   return super().event(e)
 style="""
 QWidget{color:#f6f7ff}
+QCheckBox{spacing:12px;min-height:32px}
+QCheckBox::indicator{width:18px;height:18px}
 QLabel{background:transparent}
 QDialog,QMessageBox,QMenu,QToolTip{background:#272938;color:#fafaff}
 QMenu::item{padding:9px 22px} QMenu::item:selected{background:#52517b}
@@ -338,7 +351,10 @@ class Hits(QAbstractTableModel):
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue,Empty
 
+import search_index as si
 def scan(share,roots,stop,publish):
+ return si.indexed(scan_live,share,roots,stop,publish)
+def scan_live(share,roots,stop,publish):
  pending=deque();visited=set();batch=[];done=0;errors=[];last=time.monotonic()
  events=Queue();active=0;halt=threading.Event()
  def cancelled():return stop() or halt.is_set()
@@ -383,13 +399,82 @@ def scan(share,roots,stop,publish):
  if halt.is_set():errors.insert(0,'请求过于频繁，请稍后继续扫描')
  return cancelled(),errors
 
+class ChoiceRows(QStyledItemDelegate):
+ def sizeHint(self,option,index):return QSize(132,36)
+ def paint(self,p,option,index):
+  p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing)
+  r=option.rect;theme=QApplication.instance().property('look')
+  accent=QColor({'clay':'#ae3365','paper':'#226c76','ocean':'#83efe3','dusk':'#ffc599'}.get(theme,'#cec5ff'))
+  checked=index.row()==self.parent().property('chosen')
+  hot=bool(option.state & (QStyle.StateFlag.State_MouseOver|QStyle.StateFlag.State_Selected))
+  if checked or hot:
+   fill=QColor(accent if light() or checked else QColor('white'))
+   fill.setAlpha((36 if hot else 24) if light() else (52 if checked else 25))
+   plate(p,r,11,fill)
+  ink=QColor('#304b53' if theme=='paper' else '#603c53' if light() else '#f6f6ff')
+  p.setPen(accent if checked else ink)
+  font=QFont(option.font);font.setPixelSize(14);font.setWeight(QFont.Weight.DemiBold if checked else QFont.Weight.Normal);p.setFont(font)
+  area=r.adjusted(13,0,-34,0)
+  p.drawText(area,Qt.AlignmentFlag.AlignVCenter,p.fontMetrics().elidedText(index.data(),Qt.TextElideMode.ElideRight,area.width()))
+  if checked:
+   x=r.right()-19;y=r.center().y()+.5
+   p.setPen(QPen(accent,1.9,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+   p.drawPolyline(QPolygonF([QPointF(x-5,y),QPointF(x-1,y+4),QPointF(x+6,y-4)]))
+  p.restore()
+
+class ChoicePopup(QWidget):
+ def __init__(self,combo):
+  super().__init__(combo,Qt.WindowType.Popup|Qt.WindowType.FramelessWindowHint|Qt.WindowType.NoDropShadowWindowHint)
+  self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+  self.combo=combo
+  view=self.view=QListWidget(self)
+  view.setStyleSheet('QListWidget{background:transparent;border:0;padding:0;outline:none} QScrollBar:vertical{width:5px;background:transparent} QScrollBar::handle:vertical{background:rgba(150,150,160,140);border-radius:2px;min-height:18px}')
+  view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+  view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+  view.setMouseTracking(True);view.setProperty('chosen',combo.currentIndex())
+  view.setItemDelegate(ChoiceRows(view))
+  labels=[combo.itemText(i) for i in range(combo.count())]
+  view.addItems(labels)
+  for i,t in enumerate(labels):view.item(i).setToolTip(t)
+  view.setCurrentRow(combo.currentIndex())
+  view.itemClicked.connect(self.choose);view.itemActivated.connect(self.choose)
+  self.setFocusProxy(view)
+  pt=combo.mapToGlobal(QPoint(0,0));screen=combo.screen().availableGeometry()
+  below=pt.y()+combo.height()+5
+  down=screen.bottom()-below-4;up=pt.y()-screen.top()-9
+  height=min(16+36*len(labels),376,max(down,up))
+  width=max(158,min(320,68+max(combo.fontMetrics().horizontalAdvance(t) for t in labels)))
+  x=max(screen.left()+4,min(pt.x(),screen.right()-width-4))
+  y=below if down>=height else pt.y()-height-5
+  self.setGeometry(x,y,width,height);view.setGeometry(8,8,width-16,height-16)
+ def paintEvent(self,event):
+  from menus import surface
+  p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing);surface(p,self.rect());p.end()
+ def choose(self,item):
+  if not self.isVisible():return
+  i=self.view.row(item);self.hide()
+  self.combo.setCurrentIndex(i);self.combo.activated.emit(i)
+ def hideEvent(self,e):
+  self.combo.popupWindow=None
+  QComboBox.hidePopup(self.combo)
+  self.combo.update();super().hideEvent(e);self.deleteLater()
+
 class FilterMenu(QComboBox):
+ popupWindow=None
+ def showPopup(self):
+  if not self.count() or self.popupWindow:return
+  win=self.popupWindow=ChoicePopup(self)
+  win.show();win.view.setFocus();win.view.scrollToItem(win.view.currentItem());self.update()
+ def hidePopup(self):
+  if self.popupWindow:self.popupWindow.hide()
+  else:super().hidePopup()
  def paintEvent(self,e):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
   if light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#eee4ff','#ddcbff','#c8aff4'),17)
   else:plate(p,self.rect(),17,QColor(255,255,255,40 if self.underMouse() else 22),QColor(255,255,255,42));p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(Qt.PenStyle.NoPen)
   p.setPen(QColor('#5e3c72' if light() else '#f3f3ff'));p.drawText(self.rect().adjusted(14,0,-22,0),Qt.AlignmentFlag.AlignVCenter,self.fontMetrics().elidedText(self.currentText(),Qt.TextElideMode.ElideRight,75))
   p.setPen(QPen(QColor('#674566' if light() else '#e5e8f9'),1.7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+  if self.popupWindow:p.translate(0,36);p.scale(1,-1)
   p.drawPolyline(QPolygonF([QPointF(90,16),QPointF(95,21),QPointF(100,16)]));p.end()
 
 class ThemeChoice(QPushButton):
@@ -535,10 +620,10 @@ class Main(Features,QWidget):
   row.addWidget(star);row.addWidget(self.parse)
   self.dst=Field('/稍后看/单个文件');self.dst.setToolTip('单个文件路径，缺少的文件夹自动创建')
   self.browse=button('选择目录',self.pick,'folder','flat')
-  self.custom=Field();self.custom.setPlaceholderText('原文件夹名');self.custom.setClearButtonEnabled(True)
-  self.custom.setToolTip('单选可改名，多选为共同上级目录，清空即恢复原名')
+  self.custom=Field();self.custom.setPlaceholderText('优先保存到此目录');self.custom.setClearButtonEnabled(True)
+  self.custom.setToolTip('填写后文件和文件夹均保存到此处，单选一个文件夹时改名。留空沿用默认规则。')
   row=box(gap=7);v.addLayout(row)
-  for title,field in [('单个文件',self.dst),('整夹  /稍后看/',self.custom)]:
+  for title,field in [('默认文件路径',self.dst),('优先  /稍后看/',self.custom)]:
    row.addWidget(label(title,'color:#e0e2ed;font-size:14px'));row.addWidget(field,1)
    field.setStyleSheet('min-height:36px;font-size:14px;border-radius:15px')
    if field is self.dst:row.addWidget(self.browse);row.addSpacing(6)
@@ -551,7 +636,7 @@ class Main(Features,QWidget):
   self.kind=KINDS[0];self.types.currentIndexChanged.connect(self.filter);row.addWidget(self.types)
   self.sorter=FilterMenu();self.sorter.setFixedSize(116,36);self.sorter.addItems(SORTS);self.sorter.setFixedWidth(116);self.sorter.setToolTip('文件排序，文件夹优先');row.addWidget(self.sorter)
   self.outcome=FilterMenu();self.outcome.setFixedSize(116,36);self.outcome.addItems(['全部结果','成功','失败','跳过']);row.addWidget(self.outcome)
-  self.find=SearchField();self.find.setPlaceholderText('全局搜索文件或文件夹')
+  self.find=SearchField();self.find.setPlaceholderText('全局：词1 词2 -排除词');self.find.setToolTip('空格或逗号分隔，全部匹配。例：旅行 海边 -预告 -花絮。选中整夹仍包含全部子项。')
   self.find.setMinimumWidth(125);self.find.setMaximumWidth(228);self.find.setStyleSheet('min-height:36px;border-radius:18px;font-size:14px;padding-left:32px;padding-right:29px;')
   self.find.textChanged.connect(self.filter);row.addWidget(self.find)
   self.all=button('全选',lambda:self.setall(True),None,'flat');self.none=button('清空',lambda:self.setall(False),None,'flat')
@@ -672,7 +757,7 @@ class Main(Features,QWidget):
    elif op in ('save','rename'):
     n,ok=TextDialog.getText(dlg,'收藏分享','收藏名称',text=n)
     if not ok or not n.strip():return
-   elif not message(dlg,'移除收藏','从电脑和手机的收藏列表移除？',True):return
+   elif not message(dlg,'移除收藏','从桌面及开启同步的手机收藏中移除？',True):return
    name=(g.strip()+' › ' if g.strip() and g.strip()!='未分组' else '')+n.strip()
    try:items=self.favs.edit('delete' if op=='delete' else 'save',url,name);refresh()
    except Problem as e:message(dlg,'收藏',str(e))
@@ -847,8 +932,9 @@ class Main(Features,QWidget):
   self.types.blockSignals(True);self.types.setCurrentIndex(0);self.types.blockSignals(False);self.kind=KINDS[0];self.query=''
   self.indexed=False;self.share=None;self.roots=[];self.indexrows=[];self.hits.reset_items([])
   self.find.clear();self.src.clear();self.loaded.clear();self.count();self.tab(0);self.status('正在解析分享链接…')
+  persist=self.pref('persistentSearch')
   def get():
-   s=Share(url,self.stop.is_set);return s,s.root()
+   s=Share(url,self.stop.is_set);si.configure(s,'desktop',persist);return s,s.root()
   def done(pair):
    self.share,a=pair;self.roots=a;self.types.setEnabled(True);self.find.setEnabled(True);self.net.setText("    "+self.share.mode);self.insert(None,a);self.tab(0)
    if self.pref("preload",True):self.start_bg()
@@ -874,7 +960,7 @@ class Main(Features,QWidget):
    self.preloadBtn.setVisible(not self.indexed);self.preloadBtn.setText('继续预加载')
    if self.query:self.show_progress();self.all.setText('全选结果')
    if not self.busy and self.tabs[0].isChecked():
-    self.status(f'预加载完成 · {self.files} 文件 · {self.folders} 目录' if self.indexed else '预加载未完成，请稍后继续')
+    self.status(f'预加载完成 · {self.files} 文件 · {self.folders} 目录'+getattr(share,'index_note','') if self.indexed else '预加载未完成，请稍后继续')
   def worker():
    try:
     pair=scan(share,roots,event.is_set,lambda *args:self.invoke.emit(lambda:update(*args)))
@@ -961,14 +1047,14 @@ class Main(Features,QWidget):
   if index.column()!=0:return
   self.hits.setData(index,C.Unchecked if self.hits.items[index.row()][0]['id'] in self.hits.checked else C.Checked,Qt.ItemDataRole.CheckStateRole)
  def matches(self,rows):
-  terms=self.query.split()
+  terms=si.terms(self.query)
   hits=[]
   for r in rows:
    f=r[0]
    if not accepts(f,self.kind):continue
    if '_search' not in f:f['_search']=norm(f['name'])
    name=f['_search']
-   if not terms or len(terms)==1 and terms[0] in name or len(terms)>1 and all(t in name for t in terms):hits.append(r)
+   if si.matches(name,terms):hits.append(r)
   return hits
  def filter(self,*_):
   self.debounce.stop()
@@ -976,7 +1062,7 @@ class Main(Features,QWidget):
   kind=self.types.currentText()
   if kind!=KINDS[0] and not q:q=' '
   if q==self.query and self.kind==kind:return
-  candidates=self.hits.items if self.kind==kind and self.query and q.startswith(self.query) else self.indexrows
+  candidates=self.hits.items if self.kind==kind and self.query and "-" not in q and q.startswith(self.query) else self.indexrows
   self.kind=kind
   self.query=q
   self.hits.reset_items(self.matches(candidates) if q else [])
@@ -994,7 +1080,7 @@ class Main(Features,QWidget):
  def show_progress(self):
   d,left,err=self.stats
   self.scanbar.setRange(0,max(1,d+left+err));self.scanbar.setValue(d+err if d+left+err else int(self.indexed));self.scanbar.setVisible(self.preloading or self.scanning)
-  label='预加载中' if self.preloading else '扫描中' if self.scanning else ('扫描完成' if self.indexed else '部分结果')
+  label='预加载中' if self.preloading else '扫描中' if self.scanning else ('扫描完成'+getattr(self.share,'index_note','') if self.indexed else '部分结果')
   self.scanlabel.setText(f'{label}   ·   匹配 {len(self.hits.items)} 项   ·   {self.files} 文件 · {self.folders} 目录 · 待查 {left}'+(f'   ·   失败 {err}' if err else ''))
   self.retry.setVisible(not self.scanning and not self.indexed and not self.preloading)
  def search(self):
@@ -1107,7 +1193,7 @@ class Main(Features,QWidget):
   row.addWidget(button('上一级',lambda:visit(path.text().rsplit('/',1)[0] if path.text()!='/稍后看' else '/稍后看'),'up'));row.addWidget(path,1)
   ok=button('确定',dlg.accept,'folder','blue');l.addWidget(ok)
   lst.itemDoubleClicked.connect(lambda _:visit(chosen()));visit('/稍后看')
-  if dlg.exec():self.dst.setText(chosen())
+  if dlg.exec():self.dst.setText(chosen());self.custom.clear()
  def begin(self,remote=None,cross=None):
   remote=isinstance(remote,tuple) and remote
   if not remote and self.scanning and self.query and self.choices():
@@ -1187,6 +1273,11 @@ class Main(Features,QWidget):
     self.status('结果已导出')
    except OSError:self.status('无法写入，请关闭占用文件的程序或更换路径')
 class GlassStyle(QProxyStyle):
+ def pixelMetric(self,metric,option=None,widget=None):
+  if isinstance(widget,(QTreeWidget,QTableView,QListWidget)):
+   if metric==QStyle.PixelMetric.PM_IndicatorWidth:return 21
+   if metric==QStyle.PixelMetric.PM_FocusFrameHMargin:return 4
+  return super().pixelMetric(metric,option,widget)
  def drawPrimitive(self,element,option,painter,widget=None):
   if element==QStyle.PrimitiveElement.PE_FrameFocusRect and isinstance(widget,PressButton):return
   if element not in (QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck,QStyle.PrimitiveElement.PE_IndicatorCheckBox):
@@ -1244,6 +1335,7 @@ if __name__=='__main__':
   from mobile import Mobile
   w.open_jobs()
   w.mobile=Mobile(w,scan)
+  w.mobile.setup_isolation()
   w.mobile.persist()
   a.aboutToQuit.connect(w.mobile.close)
   threading.Thread(target=w.mobile.start,daemon=True).start()

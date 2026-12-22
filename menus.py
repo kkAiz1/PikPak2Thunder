@@ -7,18 +7,14 @@ class ActionMenu(QMenu):
  def __init__(self,parent=None):
   super().__init__(parent)
   self.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint,True)
+  self.setWindowFlag(Qt.WindowType.FramelessWindowHint,True)
   self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-  self.setStyleSheet('QMenu{background:transparent;border:0;padding:11px} QMenu::item{padding:10px 22px 10px 36px;min-width:120px;font-size:15px} QMenu::separator{height:9px}')
+  self.setAutoFillBackground(False)
+  self.setStyleSheet('QMenu{background:transparent;border:0;padding:9px} QMenu::item{padding:10px 22px 10px 36px;min-width:120px;font-size:15px} QMenu::separator{height:9px}')
   self.setMinimumWidth(208)
  def paintEvent(self,e):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-  day=light();r=QRectF(self.rect()).adjusted(4,4,-4,-4)
-  if day:clay(p,r,('#fffefc','#fff3ef','#ffede4'),19)
-  else:
-   g=QLinearGradient(r.topLeft(),r.bottomRight())
-   colors={'dusk':('#684139','#372331'),'ocean':('#195867','#142944')}.get(QApplication.instance().property('look'),('#414364','#23333c'))
-   g.setColorAt(0,QColor(colors[0]));g.setColorAt(1,QColor(colors[1]))
-   plate(p,r,19,g,QColor(255,255,255,65))
+  day=light();surface(p,self.rect())
   for action in self.actions():
    if not action.isVisible():continue
    rect=self.actionGeometry(action);cy=rect.center().y()
@@ -39,3 +35,16 @@ def tray_menu(w,restore,icon):
   m.addAction(icon(k),t,fn)
  m.addSeparator();m.addAction(icon('close'),'退出',w.close)
  return m
+
+def surface(p,bounds):
+  p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+  p.fillRect(bounds,Qt.GlobalColor.transparent)
+  p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+  day=light();r=QRectF(bounds).adjusted(1,1,-1,-1)
+  if day:
+   clay(p,r,('#fffefc','#fff3ef','#ffede4'),19)
+  else:
+   g=QLinearGradient(r.topLeft(),r.bottomRight())
+   colors={'dusk':('#684139','#372331'),'ocean':('#195867','#142944')}.get(QApplication.instance().property('look'),('#414364','#23333c'))
+   g.setColorAt(0,QColor(colors[0]));g.setColorAt(1,QColor(colors[1]))
+   p.setPen(Qt.PenStyle.NoPen);p.setBrush(g);p.drawRoundedRect(r,19,19)

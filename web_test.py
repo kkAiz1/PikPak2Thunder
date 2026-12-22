@@ -28,12 +28,13 @@ def transfer(self,plan,stop,report):
   for file in files:report(path,file,'已校验')
 Cloud.transfer=transfer
 w.account.setText('迅雷 · 已连接')
+m.setup_isolation()
 m.url='https://mock.test/'
 def route(r):
  req=r.request
  if req.url==m.url:return r.fulfill(content_type='text/html',body=Path('phone.html').read_text(encoding='utf8'))
  if req.headers.get('authorization')!='Bearer '+m.key:return r.fulfill(status=403,body='{}')
- try:r.fulfill(json=m.api(req.post_data_json))
+ try:r.fulfill(json=m.dispatch(req.post_data_json))
  except Exception as e:r.fulfill(json={'error':str(e)})
 success=[]
 def test():
@@ -47,14 +48,14 @@ def test():
    p=b.new_page(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True)
    p.set_default_timeout(7000);p.on('pageerror',lambda e:print(e));p.on('dialog',lambda d:d.accept('新目录') if d.type=='prompt' else d.accept())
    p.route("**/*",route);p.goto(m.url)
-   assert p.evaluate("fetch('/api',{method:'POST'}).then(r=>r.status)")==403
+   assert p.evaluate("fetch('/api/records',{method:'POST'}).then(r=>r.status)")==403
    p.goto(m.url+'#'+m.key);p.reload()
    p.wait_for_selector('text=已连接')
    p.fill('#url','https://mypikpak.com/s/demo');p.click('#parse');p.wait_for_selector('.row')
-   p.screenshot(path='previews/Nova-Web.png')
+   p.screenshot(path='previews/Index-Web.png')
    assert p.evaluate('document.body.scrollWidth<=innerWidth')
    p.click('#theme');p.click('#clayBtn');p.wait_for_selector('text=黏土拟物')
-   p.screenshot(path='previews/Nova-Mobile-Clay.png')
+   p.screenshot(path='previews/Index-Mobile-Clay.png')
    p.reload();p.wait_for_selector('.row')
    assert p.locator('#theme').inner_text()=='黏土拟物'
    p.click('#theme');p.click('#auroraBtn');p.fill('#url','https://mypikpak.com/s/demo')
@@ -65,19 +66,31 @@ def test():
    p.select_option('#kind','视频');p.wait_for_selector('text=匹配 2 项')
    p.select_option('#kind','重复副本');p.wait_for_selector('text=匹配 1 项')
    p.select_option('#kind','全部类型');p.wait_for_selector('text=城市漫步')
-   p.click('summary');p.click('#pick');p.click('#folders button');p.wait_for_selector('#location:has-text("相册")');p.click('#choose')
+   p.click('#settings summary');p.click('#pick');p.click('#folders button');p.wait_for_selector('#location:has-text("相册")');p.click('#choose')
+   p.fill('#q','旅行 日记 -mp4');p.wait_for_selector('text=没有匹配的项目')
+   p.fill('#q','旅行 日记 -花絮 -预告');p.wait_for_selector('text=匹配 1 项')
    p.fill('#q','旅行日记');p.wait_for_selector('.row input');p.click('.row input')
    p.click('#back');p.click('.row:nth-child(1) input');p.click('.row:nth-child(2) input')
    p.fill('#custom','我的目录')
    p.click('#send');p.click('#askOk');p.wait_for_selector('#actions');p.reload();p.click('#results')
    p.wait_for_selector('text=2 项',timeout=9000)
-   assert set(plans[0])=={'/迅雷/稍后看/我的目录','/迅雷/稍后看/相册'}
-   p.wait_for_selector('#retry');p.screenshot(path='previews/Nova-Results.png')
+   assert set(plans[0])=={'/迅雷/稍后看/我的目录','/迅雷/稍后看/我的目录/旅行影像'}
+   p.wait_for_selector('#retry');p.screenshot(path='previews/Index-Results.png')
    p.click('#retry');p.fill('#askInput','新目录');p.click('#askOk');p.click('#askOk');p.wait_for_selector('text=新目录')
    assert len(plans)==2 and set(plans[1])=={'/迅雷/稍后看/新目录'}
-   assert len(w.rows)==2 and not w.work.pending()
+   assert len(m.private.w.rows)==2 and not m.private.w.work.pending()
+   assert not w.rows and not w.jobs.listing() and not w.favs.edit() and not m.private.w.isVisible()
+   assert m.private.w.jobs.listing() and p.evaluate("localStorage.phoneFavorites")
    p.select_option('#outcome','成功');p.select_option('#outcome','全部结果')
    p.click('#clear');p.click('#askOk');p.wait_for_selector('text=暂无转存结果')
+   p.click('#modeLabel');p.click('#recordSync');p.click('#askOk')
+   p.wait_for_selector('text=已与电脑同步');p.wait_for_selector('text=已连接')
+   p.fill('#url','https://mypikpak.com/s/demo');p.click('#parse');p.wait_for_selector('.row')
+   p.click('#favorites');p.click('#addfav');p.fill('#askInput','同步收藏');p.click('#askOk');p.wait_for_selector('#stars button');p.click('#donefav')
+   assert list(w.favs.edit().values())==['同步收藏']
+   p.click('#modeLabel');p.click('#recordSync');p.click('#askOk')
+   p.wait_for_selector('text=独立记录');p.wait_for_selector('text=已连接')
+   p.click('#favorites');p.wait_for_selector('text=演示收藏')
    b.close()
   print('mobile OK');success.append(1)
  except:traceback.print_exc()

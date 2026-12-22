@@ -1,6 +1,7 @@
 from core import *
-from panels import Panel
+from panels import Panel,message
 from jobs import pairing
+import search_index as si
 from batch import under
 from extras import KINDS,accepts,mark
 from concurrent.futures import Future
@@ -21,7 +22,19 @@ class Mobile:
   self.key=token_urlsafe(32);self.lock=threading.RLock();self.seen_hash=set();self.folders=0;self.progress=0
   self.ver='';self.items={};self.index=[];self.note='';self.complete=False
   self.abort=threading.Event();self.reading=False;self.sending=False
-  self.server=self.proc=None;self.url='';self.info='正在连接 Tailscale…';self.closed=threading.Event()
+  self.server=self.proc=None;self.url='';self.info='正在连接 Tailscale…';self.closed=threading.Event();self.wake=threading.Event();self.launched=False
+ def setup_isolation(self):
+  # Separate UI state, scan index, retry data and in-memory queue.
+  worker=type(self.w)()
+  worker.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+  worker.open_jobs(':memory:')
+  worker.favs=None
+  self.private=worker.mobile=Mobile(worker,self.scan)
+  self.private.desktop=self.w
+ def dispatch(self,d):
+  if d.get('sync') is True:return self.api(d)
+  need(d.get('op')!='favorites','请刷新手机页面后使用本机收藏')
+  return self.private.api(d)
  def persist(self,rotate=False):
   self.key=pairing(HOME.parent/'mobile.dpapi',rotate)
  def gui(self,fn):
@@ -42,6 +55,10 @@ class Mobile:
    self.index.append([f['id'],f['name'],f['folder'],f['size'],path])
  def api(self,d):
   w=self.w;op=d['op']
+  scope='private' if hasattr(self,'desktop') else 'shared'
+  if op=='forgetIndex':
+   si.clear(scope)
+   return {}
   if op=='queue':
    def manage():
     action=d.get('action','list');jid=d.get('id','')
@@ -59,7 +76,8 @@ class Mobile:
   if op=='state':
    def state():
     start=max(0,int(d.get('start',0)))
-    return dict(account=w.account.text(),update=w.update_status,busy=w.busy,task=w.transferring,
+    owner=getattr(self,"desktop",w)
+    return dict(account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
      message=w.msg.text() if w.transferring or w.rows else '',summary=w.summary.text() if w.transferring else '',
      retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
    return self.gui(state)
@@ -90,7 +108,7 @@ class Mobile:
   with self.lock:
    if op=='load':
 
-    share=Share(d['url']);roots=share.root()
+    share=Share(d['url']);si.configure(share,scope,d.get('persist') is True);roots=share.root()
     self.abort.set();self.abort=threading.Event();self.reading=False;self.seen_hash=set();self.folders=0;self.progress=0
     self.ver=token_urlsafe(12);self.items={};self.index=[];self.share=share;self.roots=roots
     self.note=share.mode;self.complete=False
@@ -100,7 +118,7 @@ class Mobile:
    if op=='page':
     same=d['ver']==self.ver
     i=max(0,int(d['start'])) if same else 0
-    terms=folded(d.get('q','')).split() if same else []
+    terms=si.terms(folded(d.get('q',''))) if same else []
     path=d.get('path','/') if same else '/'
     t=d.get('kind',KINDS[0]) if same else KINDS[0]
     rows=[]
@@ -109,7 +127,7 @@ class Mobile:
      if not accepts(self.items[row[0]][0],t):continue
      if terms:
       name=self.items[row[0]][0]['_search']
-      if not all(t in name for t in terms):continue
+      if not si.matches(name,terms):continue
      elif t==KINDS[0] and row[4]!=path:continue
      rows.append(row)
     return dict(ver=self.ver,rows=rows,cursor=i,total=len(self.index),reading=self.reading,note=self.note,progress=self.progress)
@@ -128,7 +146,7 @@ class Mobile:
        stopped,errors=self.scan(share,roots,abort.is_set,publish)
        if abort is not self.abort:return
        self.complete=not stopped and not errors
-       self.note=errors[0] if errors and errors[0].startswith('请求过于频繁') else ('已暂停 · ' if stopped else '搜索完成 · ')+self.note
+       self.note=errors[0] if errors and errors[0].startswith('请求过于频繁') else ('已暂停 · ' if stopped else '搜索完成 · ')+self.note+getattr(share,'index_note','')
       finally:
        if abort is self.abort:self.reading=False
      threading.Thread(target=run,daemon=True).start()
@@ -170,18 +188,27 @@ class Mobile:
     if self.path=='/' and self.headers.get('Host')==app.host:return self.reply(html)
     self.reply({},404)
    def do_POST(self):
-    if self.path!='/api' or self.headers.get('Host')!=app.host or self.headers.get('Origin')!='https://'+app.host or not compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+app.key).encode()):
-     return self.reply({'error':'请重新扫描电脑端二维码'},403)
+    if self.path=='/api':
+     return self.reply({'error':'手机页面版本过旧，请刷新网页后再试，无需撤销配对'},409)
+    if self.path!='/api/records':return self.reply({'error':'请刷新手机网页'},404)
+    if self.headers.get('Host')!=app.host or self.headers.get('Origin')!='https://'+app.host:
+     return self.reply({'error':'访问地址不匹配，请从 Tailscale 原地址重新打开'},403)
+    if not compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+app.key).encode()):
+     return self.reply({'error':'配对凭据无效，请重新扫码'},401)
     try:
      n=int(self.headers['Content-Length']);need(0<n<=4000000,'请分批选择')
-     data=app.api(json.loads(self.rfile.read(n)))
+     data=app.dispatch(json.loads(self.rfile.read(n)))
     except Problem as e:data=dict(error=str(e))
     except Exception:data=dict(error='操作失败，请检查分享和电脑端连接')
     self.reply(data)
   while not self.closed.is_set():
    try:
     need(TS.is_file(),'请安装 Tailscale 并登录')
-    t=ts('status');need(t['BackendState']=='Running','请连接 Tailscale')
+    t=ts('status');state=t['BackendState']
+    if state=='NoState' and not self.launched:
+     self.launch_client()
+    need(state=='Running',{'NoState':'正在等待 Tailscale 客户端就绪…','Stopped':'Tailscale 已断开，请打开客户端连接','NeedsLogin':'请先登录 Tailscale','Starting':'Tailscale 正在连接…'}.get(state,'请检查 Tailscale 状态'))
+    need(t['Self'].get('DNSName'),'请检查 Tailscale 的 MagicDNS 设置')
     self.host=t['Self']['DNSName'].rstrip('.')+':9443'
     need('9443' not in re.findall(r'(?<!\d)9443(?!\d)',json.dumps(ts('serve','status'))),'9443 已占用，请检查 Tailscale Serve')
     self.server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
@@ -195,7 +222,10 @@ class Mobile:
      status=json.dumps(ts('serve','status'))
      if local in status and self.host in status:
       self.url='https://'+self.host+'/'
-      while not self.closed.wait(2) and self.proc.poll() is None:pass
+      while not self.closed.wait(4) and self.proc.poll() is None:
+       live=ts('status')
+       if live['BackendState']!='Running' or live['Self']['DNSName'].rstrip('.')+':9443'!=self.host:
+        self.wake.set();break
       break
     self.info='请在 Tailscale 中检查 Serve 和 HTTPS 权限'
    except Problem as e:self.info=str(e)
@@ -204,9 +234,15 @@ class Mobile:
     self.url=''
     if self.proc and self.proc.poll() is None:self.proc.terminate();self.proc.wait(5)
     if self.server:self.server.shutdown();self.server.server_close()
-   self.closed.wait(8)
+   self.wake.wait(6);self.wake.clear()
+ def launch_client(self):
+  self.launched=True
+  exe=TS.with_name('tailscale-ipn.exe')
+  if exe.is_file() and not any((x.info['name'] or '').lower()=='tailscale-ipn.exe' for x in psutil.process_iter(['name'])):
+   subprocess.Popen([str(exe)],creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  def close(self):
-  self.closed.set();self.abort.set()
+  if hasattr(self,"private"):self.private.close()
+  self.closed.set();self.wake.set();self.abort.set()
   if self.proc and self.proc.poll() is None:self.proc.terminate()
  def dialog(self):
   d=Panel(self.w);d.setWindowTitle('手机访问');v=QVBoxLayout(d);v.setContentsMargins(24,20,24,20)
@@ -214,11 +250,30 @@ class Mobile:
   qr=QLabel();qr.setAlignment(Qt.AlignmentFlag.AlignCenter);v.addWidget(qr)
   status=QLabel();status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);v.addWidget(status)
   v.addWidget(QLabel('长期配对 · 请勿分享二维码。换码可撤销全部手机。'))
+  retry=QPushButton('重新连接 · 保留配对');v.addWidget(retry)
   b=QPushButton('撤销全部配对并更换二维码');v.addWidget(b)
-  def rotate():self.persist(True);update()
+  last=None
+  def reconnect():
+   self.info='正在重新检测 Tailscale…'
+   try:self.launch_client()
+   except OSError:self.info='无法启动客户端，请手动打开 Tailscale'
+   self.wake.set();update()
+  def rotate():
+   if not self.url:return
+   if not message(d,'撤销全部配对','所有已配对手机都将失去访问权限，需要重新扫码。仅在设备丢失或二维码泄露时使用。',True,'确认换码'):return
+   if not self.url:return
+   try:self.persist(True)
+   except Exception:message(d,'操作失败','无法保存新密钥，原配对仍有效。');return
+   update();message(d,'配对已撤销','请用手机扫描新二维码。')
   def update():
-   status.setText(self.url or self.info);qr.clear()
-   if self.url:
+   nonlocal last
+   status.setText(self.url or self.info)
+   online=bool(self.url);retry.setVisible(not online);b.setEnabled(online)
+   now=(self.url,self.key)
+   if last==now:return
+   last=now;qr.clear();qr.setVisible(online)
+   if online:
     img=qrcode.make(self.url+'#'+self.key,box_size=6);buf=io.BytesIO();img.save(buf,format='PNG')
     p=QPixmap();p.loadFromData(buf.getvalue());qr.setPixmap(p)
-  b.clicked.connect(rotate);timer=QTimer(d);timer.timeout.connect(update);timer.start(2000);update();d.exec();timer.stop();d.deleteLater()
+   d.adjustSize()
+  retry.clicked.connect(reconnect);b.clicked.connect(rotate);timer=QTimer(d);timer.timeout.connect(update);timer.start(1000);update();d.exec();timer.stop();d.deleteLater()

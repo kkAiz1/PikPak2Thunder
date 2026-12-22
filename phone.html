@@ -183,16 +183,25 @@ select{font:inherit;font-size:14px;color:inherit;border:1px solid #9996;border-r
 #jobsList .line{border-top:1px solid #9994;padding:8px 0}#jobsList span{overflow-wrap:anywhere}
 #sortBar{justify-content:space-between;gap:4px;margin-top:6px}#sortBar button{font-size:13px;padding:0 6px}
 #stars .line button:first-child{flex-basis:100%}#themeChoice{overflow:auto}
-</style><header><div id="mark" data-i="swap"></div><div class="grow"><h1>PikPak2Thunder</h1><small id="account">正在连接电脑…</small></div><button id="theme" aria-label="切换主题">极光玻璃</button><button id="exit" class="plain">断开</button></header><h2 id="heading" style="transition:letter-spacing .3s">分享目录</h2>
+#themeChoice label,#settings>label:not(.field){display:flex;align-items:center;gap:12px;min-height:46px;cursor:pointer}
+#themeChoice label input,#settings>label:not(.field) input{margin:0;flex-shrink:0}
+#settings>label:not(.field){margin-top:8px}
+.row button{gap:11px}
+body.dense .row small{margin-left:10px}
+</style><header><div id="mark" data-i="swap"></div><div class="grow"><h1>PikPak2Thunder</h1><small id="account">正在连接电脑…</small></div><button id="theme" aria-label="切换主题">极光玻璃</button><button id="exit" class="plain">断开</button></header>
+<details style="margin:12px 0"><summary id="modeLabel">独立记录 · 不与电脑同步</summary>
+<label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input type="checkbox" id="recordSync">与电脑同步记录</label>
+<small>关闭时，收藏只存此浏览器。手机队列和结果仅在电脑程序运行期间保留，配对手机共用。电脑仍处理请求，迅雷文件仍可见。切换不会迁移或删除旧记录。</small>
+</details><h2 id="heading" style="transition:letter-spacing .3s">分享目录</h2>
 <section id="form"><div class="line"><label class="field grow" data-i="link"><input id="url" type="url" placeholder="粘贴 PikPak 分享链接"></label><button class="dark" id="parse">解析链接</button></div>
 <details id="settings"><summary>保存位置 · 稍后看</summary><div class="line" id="dest"><label class="field grow" data-i="folder"><input id="path" value="/稍后看/单个文件" aria-label="单个文件保存路径"></label><button id="pick">选择目录</button></div>
-<small>上方为单个文件路径，所有文件保存到「稍后看」内</small>
-<label class="field" style="margin:10px 0 6px"><small style="white-space:nowrap">整夹 /稍后看/</small><input id="custom" placeholder="自定义文件夹名"></label>
-<small>留空保留原名。单选时改名，多选时创建共同上级目录。</small><label><input type="checkbox" id="cross">扫描「稍后看」跨目录去重</label></details></section>
+<small>默认文件路径。填写下方目录后优先使用下方目录。</small>
+<label class="field" style="margin:10px 0 6px"><small style="white-space:nowrap">优先 /稍后看/</small><input id="custom" placeholder="自定义文件夹名"></label>
+<small>填写后所有文件优先保存到此目录。单选整夹时改名，多选时保留目录结构。</small><label><input type="checkbox" id="cross">扫描「稍后看」跨目录去重</label></details></section>
 <nav><button class="on" id="browse" data-i="folder">目录</button><button id="results" data-i="history">结果</button><button id="favorites" data-i="star">收藏</button></nav>
 <dialog id="books"><div class="line"><b class="grow">我的收藏</b><button id="addfav">收藏当前链接</button><button id="donefav">完成</button></div><div id="stars"></div><small id="version"></small></dialog>
-<section><div id="tools"><label class="field" data-i="search"><input id="q" type="search" placeholder="搜索整个分享里的文件和文件夹"></label>
-<div id="sortBar" class="line"><select id="sort" aria-label="文件排序"><option>默认顺序</option><option>名称升序</option><option>名称降序</option><option>大小升序</option><option>大小降序</option><option>文件类型</option></select><button id="enqueue" class="plain">加入队列</button><button id="queue" class="plain">任务队列</button></div><div class="line" id="trail"><select id="kind" title="重复副本按 GCID 和大小识别" aria-label="文件类型"><option>全部类型</option><option>文件夹</option><option>视频</option><option>图片</option><option>音频</option><option>文档</option><option>压缩包</option><option>字幕</option><option>其他</option><option>重复副本</option></select><button id="back" class="plain">‹ 返回</button><span class="grow" id="here">全部文件</span><button id="all" class="plain">全选</button><button class="plain" id="none">清空</button></div>
+<section><div id="tools"><label class="field" data-i="search"><input id="q" type="search" placeholder="全局搜索：关键词 关键词 -排除词"></label>
+<small style="display:block;margin:6px 0">空格分隔必含词，-词 排除。整夹转存包含所有子项。</small><div id="sortBar" class="line"><select id="sort" aria-label="文件排序"><option>默认顺序</option><option>名称升序</option><option>名称降序</option><option>大小升序</option><option>大小降序</option><option>文件类型</option></select><button id="enqueue" class="plain">加入队列</button><button id="queue" class="plain">任务队列</button></div><div class="line" id="trail"><select id="kind" title="重复副本按 GCID 和大小识别" aria-label="文件类型"><option>全部类型</option><option>文件夹</option><option>视频</option><option>图片</option><option>音频</option><option>文档</option><option>压缩包</option><option>字幕</option><option>其他</option><option>重复副本</option></select><button id="back" class="plain">‹ 返回</button><span class="grow" id="here">全部文件</span><button id="all" class="plain">全选</button><button class="plain" id="none">清空</button></div>
 <progress id="scanProgress" hidden style="width:100%;height:6px" max="100"></progress><div class="line"><small class="grow" id="note"></small><button id="pause" class="plain" hidden>暂停</button></div></div>
 <select id="outcome" aria-label="筛选结果" hidden><option>全部结果</option><option>成功</option><option>失败</option><option>跳过</option></select><div id="actions" class="line" hidden><b class="grow" id="qty"></b><button id="csv">导出</button><button id="clear">清除记录</button></div>
 <button id="retry" class="dark" style="width:100%;margin:12px 0" hidden>重试失败及未处理</button>
@@ -226,7 +235,10 @@ select{font:inherit;font-size:14px;color:inherit;border:1px solid #9996;border-r
 <footer class="line"><div class="grow"><b id="count">已选 0 项</b><small id="progress">仅尝试 GCID 秒传，不下载原文件</small></div><button class="dark" id="send" disabled>批量秒传</button></footer>
 <dialog id="batchPanel"><div class="line"><b class="grow">任务队列</b><button id="runJobs">开始队列</button><button id="pauseJobs">暂停</button><button id="closeJobs">关闭</button></div><div id="jobsList"></div></dialog><dialog id="picker"><div class="line"><button id="up">上一级</button><strong class="grow" id="location" style="overflow-wrap:anywhere"></strong><button id="cancel">关闭</button></div><div id="folders"></div><button id="choose" class="dark">保存到这里</button></dialog><div id="toast" hidden></div>
 <dialog id="themeChoice"><strong>界面主题</strong><button id="auroraBtn">极光玻璃</button><button id="clayBtn">黏土拟物</button><button id="oceanBtn">深海薄荷</button><button id="duskBtn">暮光琥珀</button><button id="paperBtn">晨雾白</button>
-<hr><label><input id="dense" type="checkbox">紧凑显示</label><br><label><input id="warm" type="checkbox">后台预加载</label>
+<hr><label><input id="dense" type="checkbox">紧凑显示</label><label><input id="warm" type="checkbox">后台预加载</label>
+<label><input type="checkbox" id="persist">持久化搜索索引</label>
+<small>下次解析生效。开启会在电脑加密保存文件名、目录及哈希，复用 24 小时。关闭将清除此模式的手机索引。</small>
+<button id="forgetIndex">清除手机索引</button>
 <button id="themeDone"  class="plain">完成</button></dialog><dialog id="ask" aria-labelledby="askTitle"><form method="dialog"><h3 id="askTitle"></h3><p id="askText"></p><label id="askField" class="field"><input id="askInput" autocomplete="off" aria-label="名称"></label><div class="line"><button type="button" id="askCancel">取消</button><button class="dark" value="ok" id="askOk">确定</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id),show=(id,b)=>$(id).hidden=!b,txt=(id,t)=>$(id).textContent=t
@@ -257,16 +269,47 @@ $('auroraBtn').onclick=()=>{selectStyle('aurora');$('themeChoice').close()}
 const shapes={star:'M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z',history:'M3 11A9 9 0 1 1 5 18M3 5V11H9M12 7V12L16 14',swap:'M4 8h16l-5-5M20 16H4l5 5',link:'M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-2 2M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l2-2',folder:'M2 19V6q0-2 2-2h5l3 3h8q2 0 2 2v10q0 2-2 2H4q-2 0-2-2ZM2 10h20',file:'M5 2h9l5 5v15H5ZM14 2v6h5M9 13h6M9 17h4',search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6'}
 function icon(k){let s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.innerHTML='<path d="'+shapes[k]+'" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';return s}
 document.querySelectorAll('[data-i]').forEach(e=>e.prepend(icon(e.dataset.i)))
-let key=location.hash.slice(1)||localStorage.pair
+const syncRecords=localStorage.recordSync==='1'
+$('recordSync').checked=syncRecords
+$('modeLabel').textContent=syncRecords?'已与电脑同步 · 管理记录':'独立记录 · 不与电脑同步'
+window.addEventListener('storage',e=>{if(e.key==='recordSync'||e.key===null)location.reload()})
+$('recordSync').onchange=async()=>{
+ const next=$('recordSync').checked
+ $('recordSync').checked=syncRecords
+ if(state.task||loading)return ask('请先等待当前操作完成。',null,true)
+ if(!await ask(next?'开启后，新的转存结果、任务队列和收藏会在电脑上显示。切换会清空当前勾选。继续吗？':'关闭后使用独立记录。电脑上的旧记录和任务会保留，当前勾选会清空。继续吗？'))return
+ localStorage.recordSync=next?'1':'0'
+ location.reload()
+}
+const indexKey=syncRecords?'sharedIndex':'privateIndex'
+$('persist').checked=localStorage[indexKey]==='1'
+$('persist').onchange=async()=>{
+ const on=$('persist').checked
+ if(on&&!confirm('将索引保存到电脑，即使使用独立模式，电脑账户仍可读取。确定开启？')){$('persist').checked=false;return}
+ if(!on){try{await api('forgetIndex')}catch(e){$('persist').checked=true;throw e}}
+ localStorage[indexKey]=on?'1':'0'
+}
+$('forgetIndex').onclick=async()=>{await api('forgetIndex');toast('索引已清除，重新解析可刷新目录')}
+const scanned=location.hash.slice(1)
+let key=(/^[A-Za-z0-9_-]{43}$/.test(scanned)?scanned:localStorage.pair)||''
+let disconnected=false
+window.addEventListener('storage',e=>{if(e.key==='pair'&&e.newValue!==key)location.reload()})
 history.replaceState(null,'','/')
 let timer,ver='',items=[],selected=new Set(),path='/',state={},records=[],result=false,limit=100,reading=false,visible=[],loading=false
 function toast(msg){txt('toast',msg);show('toast',true);clearTimeout(timer);timer=setTimeout(()=>show('toast',false),4200)}
 async function api(op,data={}){
- let res=await fetch('/api',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({op,ver,...data})})
+ if(!key||disconnected)throw Error('此浏览器尚未配对，请用扫码时的浏览器打开，或重新扫码')
+ const sent=key
+ let res=await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({op,ver,...data,sync:syncRecords})})
  let v=await res.json()
- if(res.status===403){key='';delete localStorage.pair;txt('account','请扫描电脑端「手机访问」二维码')}
+ if(disconnected||sent!==key)throw Error('配对已更改')
+ if(res.status===401){
+  if(localStorage.pair&&localStorage.pair!==sent){key=localStorage.pair;return api(op,data)}
+  key='';txt('account','配对失效，请重新扫码')
+ }
  if(v.error)throw Error(v.error)
- localStorage.pair=key;return v
+ if(!res.ok)throw Error('请刷新手机页面后重试')
+ if(localStorage.pair!==key)localStorage.pair=key;return v
 }
 window.onunhandledrejection=e=>toast(e.reason.message)
 function stats(){
@@ -331,7 +374,7 @@ function page(){
   do{
    v=await api('page',{start:cursor,q,path,kind:$('kind').value})
    if(scope!==filter||filter!==JSON.stringify([norm($('q').value),path,$('kind').value]))return
-   if(ver!==v.ver){items=[];selected.clear();path='/';ver=v.ver;$('q').value='';q='';$('kind').selectedIndex=0;filter=scope=JSON.stringify([q,path])}
+   if(ver!==v.ver){items=[];selected.clear();path='/';ver=v.ver;$('q').value='';q='';$('kind').selectedIndex=0;filter=scope=JSON.stringify([q,path,$('kind').value])}
    cursor=v.cursor
    items.push(...v.rows);reading=v.reading;show('scanProgress',reading);$('scanProgress').value=v.progress||0;txt('note',v.note.replace('搜索完成','预加载完成'))
    if((v.rows.length||!items.length)&&!result)render();else stats()
@@ -353,15 +396,15 @@ async function poll(){
  try{await refresh();if(!ver&&!loading){let meta=await api('page',{start:0});if(meta.ver)await page()}}catch(e){if(key)txt('account','连接中断，正在重试…')}
  setTimeout(poll,1800)
 }
-$('exit').onclick=()=>{delete localStorage.pair;location.reload()}
+$('exit').onclick=()=>{disconnected=true;key='';delete localStorage.pair;location.reload()}
 $('parse').onclick=async()=>{
  loading=true;stats();clearTimeout(debounce);txt('note','正在解析分享…')
- try{await api('load',{preload:$('warm').checked,url:$('url').value.trim()});await page()}catch(e){txt('note',e.message)}finally{loading=false;stats()}
+ try{await api('load',{persist:$('persist').checked,preload:$('warm').checked,url:$('url').value.trim()});await page()}catch(e){txt('note',e.message)}finally{loading=false;stats()}
 }
 $('url').onkeydown=e=>{if(e.key==='Enter')$('parse').click()}
 let debounce
 $('q').oninput=()=>{
- limit=100;items=[];scope='';cursor=0;render();clearTimeout(debounce)
+ selected.clear();limit=100;items=[];scope='';cursor=0;render();clearTimeout(debounce)
  if(ver)debounce=setTimeout(async()=>{
   if((norm($('q').value)||$('kind').selectedIndex)&&!reading)await api('scan')
   await page()
@@ -380,13 +423,26 @@ function ask(message,value=null,info=false){
 }
 async function favorites(action='list',url='',name=''){
  let data
- try{data=await api('favorites',{action,url,name})}catch(e){await ask(e.message,null,true);return}
+ try{
+  if(syncRecords)data=await api('favorites',{action,url,name})
+  else{
+   let entries=JSON.parse(localStorage.phoneFavorites||'{}')
+   if(action==='save'){
+    const m=url.match(/https:\/\/(?:www\.)?mypikpak\.com\/s\/[\w-]+(?:\/[\w-]+)?/)
+    if(!m||!name.trim()||name.trim().length>60)throw Error('请填写有效分享链接和 1 至 60 字的名称')
+    entries[m[0]]=name.trim()
+   }else if(action==='delete')delete entries[url]
+   else if(action==='order')entries=Object.fromEntries(url.map(k=>[k,entries[k]]))
+   if(action!=='list')localStorage.phoneFavorites=JSON.stringify(entries)
+   data={entries}
+  }
+ }catch(e){await ask(e.message,null,true);return}
  let list=$('stars');list.replaceChildren()
  for(let [link,title] of Object.entries(data.entries)){
   let row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button')
   row.className='line';open.className='grow plain';open.textContent=title;del.textContent='移除'
   open.onclick=()=>{$('books').close();tab(false);$('url').value=link;$('parse').click()}
-  del.onclick=async()=>{if(await ask('从电脑和手机的收藏中移除？'))favorites('delete',link)}
+  del.onclick=async()=>{if(await ask(syncRecords?'从同步收藏中移除？':'从此浏览器收藏中移除？'))favorites('delete',link)}
   const edit=document.createElement('button'),up=document.createElement('button'),down=document.createElement('button')
   edit.textContent='更名 / 分组';up.textContent='↑';down.textContent='↓'
   edit.onclick=async()=>{let parts=title.split(' › '),n=await ask('收藏名称',parts.pop());if(!n)return
@@ -410,7 +466,7 @@ $('browse').onclick=()=>tab(false);$('results').onclick=()=>tab(true)
 $('send').onclick=async()=>{
  if(state.task){let batch=state.batch;if(await ask('停止当前转存任务？'))await api('stop',{batch});return}
 
- if(!await ask('转存已选的 '+selected.size+' 项？整夹保存到 /稍后看/'+($('custom').value.trim()||'原文件夹名')+'，单个文件保存到 '+$('path').value))return
+ if(!await ask('转存已选的 '+selected.size+' 项？整夹保存到 /稍后看/'+($('custom').value.trim()||'原文件夹名')+'，单个文件保存到 '+($('custom').value.trim()?'/稍后看/'+$('custom').value.trim():$('path').value)+'。整夹包含全部子项。'))return
  loading=true;stats()
  try{await api('send',{cross:$('cross').checked,ids:[...selected],custom:$('custom').value,path:$('path').value});selected.clear();await refresh();tab(true)}finally{loading=false;stats()}
 }
@@ -425,7 +481,7 @@ $('retry').onclick=async()=>{
  loading=true;stats()
  try{await api('retry',{batch,changes});await refresh()}finally{loading=false;stats()}
 }
-$('clear').onclick=async()=>{let batch=state.batch;if(await ask('同时清除电脑和手机上的本次记录（保留任务队列）？云盘文件不受影响。')){await api('clear',{batch});await refresh()}}
+$('clear').onclick=async()=>{let batch=state.batch;if(await ask(!syncRecords?'清除手机转存结果？电脑记录和云盘文件不受影响。':'同时清除电脑和手机上的本次记录（保留任务队列）？云盘文件不受影响。')){await api('clear',{batch});await refresh()}}
 $('csv').onclick=()=>{
  let content=[['状态','文件名','目标目录','字节','GCID'],...records].map(r=>r.map(s=>'"'+String(s).replace(/^[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',content],{type:'text/csv'}));a.download='秒传结果.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
@@ -437,7 +493,7 @@ async function dirs(p){
  if(!$('picker').open)$('picker').showModal()
 }
 $('pick').onclick=()=>dirs('/稍后看');$('up').onclick=()=>dirs(dir==='/稍后看'?dir:dir.slice(0,dir.lastIndexOf('/')))
-$('cancel').onclick=()=>$('picker').close();$('choose').onclick=()=>{$('path').value=dir;$('picker').close()}
+$('cancel').onclick=()=>$('picker').close();$('choose').onclick=()=>{$('path').value=dir;$('custom').value='';$('picker').close()}
 $('sort').selectedIndex=Number(localStorage.sortMode||0)
 $('sort').onchange=()=>{localStorage.sortMode=$('sort').selectedIndex;render()}
 $('outcome').onchange=render

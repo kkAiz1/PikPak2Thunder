@@ -27,6 +27,7 @@ class FileItem(QTreeWidgetItem):
 def btn(title,fn):
  b=QPushButton(title);b.clicked.connect(lambda:fn());return b
 
+import search_index as si
 class Features:
  def setup_features(self):
   self.jobs=None;self.draining=False;self.installing=False
@@ -150,15 +151,20 @@ class Features:
   except Problem as e:self.status(str(e))
  def settings(self):
   d=Panel(self);d.setWindowTitle('设置中心');d.setMinimumWidth(520)
-  l=QVBoxLayout(d);l.setContentsMargins(22,6,22,18);l.setSpacing(12)
+  l=QVBoxLayout(d);l.setContentsMargins(24,10,24,20);l.setSpacing(10)
   themes=type(self.types)();themes.setFixedSize(116,36);themes.setStyleSheet(self.types.styleSheet());themes.addItems(THEMES.values());themes.setCurrentText(THEMES[self.theme]);themeRow=QHBoxLayout();themeRow.addWidget(QLabel("界面主题"));themeRow.addStretch();themeRow.addWidget(themes);l.addLayout(themeRow)
-  toggles={}
-  for key,title,default in [('dense','紧凑列表',False),('cross','跨目录去重 · 扫描整个「稍后看」，耗时更长',False),('direct','解析分享时直连，不使用系统代理（下次解析生效）',False),('preload','解析后在后台预加载目录',True),('updates','启动时及每天检查 GitHub 更新',True)]:
+  l.addSpacing(4);toggles={}
+  for key,title,default in [('dense','紧凑列表',False),('cross','跨目录去重 · 扫描整个「稍后看」，耗时更长',False),('direct','解析分享时直连，不使用系统代理（下次解析生效）',False),('preload','解析后在后台预加载目录',True),('persistentSearch','持久化搜索索引 · 加密缓存 24 小时，关闭即清除',False),('updates','启动时及每天检查 GitHub 更新',True)]:
    c=QCheckBox(title);c.setChecked(self.pref(key,default));l.addWidget(c);toggles[key]=c
-  l.addWidget(QLabel('版本 v'+VERSION+'   ·   仅清除目录缓存，保留收藏和任务。'))
+  l.addSpacing(5)
+  note=QLabel('清除缓存会保留收藏和任务。')
+  note.setStyleSheet('font-size:14px')
+  l.addWidget(note)
+  d.setWindowTitle('设置中心  ·  v'+VERSION)
   def clear():
    if self.busy or self.preloading or self.mobile and self.mobile.reading:
     message(d,'缓存','请先停止预加载并等待任务结束');return
+   si.clear('desktop')
    if self.share:self.share.cache.clear()
    self.types.setCurrentIndex(0);self.find.clear();self.debounce.stop();self.indexrows=[];self.indexed=False;self.hits.reset_items([])
    self.loaded.clear();self.src.clear();self.share=None;self.roots=[];self.preloadBtn.hide();self.lock(False);self.tab(0)
@@ -169,6 +175,10 @@ class Features:
    self.status('缓存已清空，请重新解析链接');d.accept()
   row=QHBoxLayout();l.addLayout(row);row.addWidget(btn('清除缓存',clear));row.addWidget(btn('检查更新',lambda:(d.accept(),self.check_update(True))))
   def apply():
+   enabled=toggles['persistentSearch'].isChecked()
+   if enabled!=self.pref('persistentSearch'):
+    if not enabled:si.clear('desktop')
+    if self.share:si.configure(self.share,'desktop',enabled)
    for k,c in toggles.items():self.prefs.setValue(k,c.isChecked())
    core.DIRECT=self.pref('direct');self.set_theme(list(THEMES)[themes.currentIndex()]);d.accept()
   l.addWidget(btn('保存设置',apply));d.exec();d.deleteLater()

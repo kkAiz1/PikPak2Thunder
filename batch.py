@@ -15,15 +15,16 @@ class Batch:
  def __init__(self,share,choices,destination,custom):
   self.cross=False;self.share=share;self.todo={};self.unread=[];self.errors={};self.rename=set()
   self.finished=[];self.created=set()
-  count=sum(bool(f['folder']) for f in choices)
-  base=under(custom) if count else ROOT
+  custom=custom.strip()
+  base=under(custom) if custom else ROOT
+  need(not custom or base!=ROOT,'请填写稍后看下的子目录名')
   for f in choices:
    if f['folder']:
-    path=base if count==1 and base!=ROOT else base+'/'+clean(f['name'])
+    path=base if len(choices)==1 and base!=ROOT else base+'/'+clean(f['name'])
     self.unread.append((path,f))
    else:
-    need(destination.strip(),'请填写单个文件的保存位置')
-    self.todo.setdefault(under(destination),[]).append(f)
+    need(custom or destination.strip(),'请填写单个文件的保存位置')
+    self.todo.setdefault(base if custom else under(destination),[]).append(f)
  def pending(self):
   return bool(self.todo or self.unread)
  def remap(self,changes):
