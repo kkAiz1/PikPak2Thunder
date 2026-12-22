@@ -26,9 +26,9 @@ def shutdown():
 class Problem(Exception):pass
 class RateLimit(Problem):pass
 class Rejected(Problem):
- def __init__(self,path):
+ def __init__(self,path,why='目录名含敏感词'):
   self.path=path
-  super().__init__('目录名含敏感词，请改名：'+path.split('/')[-1])
+  super().__init__(why+'，请改名：'+path.split('/')[-1])
 def need(cond,msg):
  if not cond:raise Problem(msg)
 def clean(s):
@@ -48,7 +48,7 @@ def safe_name(value,number=0):
 
 def copy_reason(error):
  text=str(error).lower()
- for code,reason in [('file_rename_sensitive','迅雷拒绝文件名'),('file_name_invalid','迅雷拒绝文件名'),('space_not_enough','迅雷空间不足'),('file_already_exists','同名文件已存在'),('too many requests','请求频繁'),('permission denied','没有写入权限'),('unauthorized','授权失效'),('timeout','请求超时'),('/no-data/','秒传未命中，未下载原文件')]:
+ for code,reason in [('敏感词','迅雷拒绝文件名'),('file_name_too_long','迅雷拒绝文件名'),('invalid_file_name','迅雷拒绝文件名'),('file_rename_sensitive','迅雷拒绝文件名'),('file_name_invalid','迅雷拒绝文件名'),('space_not_enough','迅雷空间不足'),('file_already_exists','同名文件已存在'),('too many requests','请求频繁'),('permission denied','没有写入权限'),('unauthorized','授权失效'),('timeout','请求超时'),('/no-data/','秒传未命中，未下载原文件')]:
   if code in text:return reason
  return ''
 
@@ -58,7 +58,7 @@ class NoRedirect(u.HTTPRedirectHandler):
  def redirect_request(self,*a):raise Problem('网络请求被重定向，请检查系统代理')
 DIRECT=False
 class Share:
- def __init__(self,url,stop=lambda:False):
+ def __init__(self,url,stop=lambda:False,*,defer=False):
   m=re.search(r'https://(?:www\.)?mypikpak\.com/s/([\w-]+)(?:/([\w-]+))?',url)
   need(m,'请输入 https://mypikpak.com/s/ 开头的分享链接')
   self.sid,self.sub=m.groups()
@@ -74,7 +74,10 @@ class Share:
   self.cid='YUMx5nI8ZU8Ap8pm'
   self.dev=uuid.uuid4().hex
   self.headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36','X-Device-Id':self.dev,'X-Client-Id':self.cid,'X-Client-Version':'2.0.0','Origin':'https://mypikpak.com','Referer':'https://mypikpak.com/'}
-  self.session()
+  self.expire=0
+  if not defer:self.session()
+ @classmethod
+ def deferred(cls,url):return cls(url,defer=True)
  def fetch(self,url,body=None):
   need(not self.stop(),'已停止')
   if not hasattr(self.local,'opener'):
@@ -118,10 +121,12 @@ class Share:
    d=self.fetch('https://api-drive.mypikpak.com/drive/v1/share/detail?'+q)
    need(d.get('share_status')=='OK','分享不可访问：'+str(d.get('share_status_text') or d.get('share_status')))
    code=d.get('pass_code_token') or code
+   from covers import remember
    for v in d['files']:
     if not v.get('kind'):continue
     need(v['id'] not in seen and (not x or v['parent_id']==x),'目录分页不一致，请重新解析')
     seen.add(v['id'])
+    if v.get('thumbnail_link') and len(self.__dict__.get('_links',{}))<600:remember(self,v)
     files.append(dict(name=v['name'],id=v['id'],folder=v['kind']=='drive#folder',size=int(v.get('size') or 0),hash=(v.get('hash') or '').upper()))
    emit(files[offset:])
    nt=d.get('next_page_token')
@@ -220,9 +225,11 @@ class Cloud:
    c.request('GET' if body is None else 'POST','/api/'+route,json.dumps(body).encode() if body is not None else None,{'Authorization':self.auth,'Content-Type':'application/json'})
    d=json.loads(c.getresponse().read())
   finally:c.close()
+  if d['code']!=200 and route=='fs/copy' and copy_reason(d.get('message',''))=='迅雷拒绝文件名':raise Problem('迅雷拒绝文件名')
   if d['code']!=200 and route=='fs/mkdir':
    detail=str(d.get('message',''))
-   if 'file_rename_sensitive' in detail or '敏感词' in detail:raise Rejected(body['path'])
+   if 'file_rename_sensitive' in detail.lower() or '敏感词' in detail:raise Rejected(body['path'])
+   if copy_reason(detail)=='迅雷拒绝文件名':raise Rejected(body['path'],'目录名称无效')
    for code,msg in [('space_not_enough','空间不足'),('permission denied','无创建权限'),('file_name_invalid','目录名称无效'),('file_already_exists','目录已存在')]:
     if code in detail.lower():raise Problem(msg+'：'+body['path'].split('/')[-1])
    raise Problem('创建目录失败 ('+str(d['code'])+')：'+body['path'].split('/')[-1])
@@ -239,10 +246,15 @@ class Cloud:
   need(path=='/迅雷' or path.startswith('/迅雷/'),'目标路径错误')
   here='/迅雷'
   for s in path.split('/')[2:]:
-   item=self.ls(here).get(clean(s).casefold())
+   existing=self.ls(here)
+   item=existing.get(clean(s).casefold())
    here+='/'+s
-   if item:need(item['is_dir'],'路径中存在同名文件：'+s)
-   else:self.api('fs/mkdir',dict(path=here))
+   try:
+    if item and not item['is_dir']:raise Rejected(here,'路径中存在同名文件')
+    if not item:self.api('fs/mkdir',dict(path=here))
+   except Rejected as e:
+    if not hasattr(self,'folder_names'):raise
+    here=self.folder_names.create(self,here,existing,e)
   return self.ls(here)
  @contextmanager
  def source(self,items):
@@ -295,8 +307,10 @@ class Cloud:
       sig=identity(dict(size=item.get('size'),hash=(item.get('hash_info') or {}).get('gcid')))
       if sig:self.found[sig]=here+'/'+item['name']
 
-  for dest,group in plan.items():
+  resolve=self.folder_names.resolve if hasattr(self,'folder_names') else lambda path:path
+  for path0,group in plan.items():
    if stop():return
+   dest=resolve(path0)
    try:
     for path,e in blocked.items():
      if dest==path or dest.startswith(path+'/'):raise e
@@ -304,11 +318,12 @@ class Cloud:
    except Exception as e:
     if isinstance(e,Rejected):blocked[e.path]=e
     if not hasattr(self,'issue'):raise
-    self.issue(dest,e)
+    self.issue(resolve(dest),e)
  def _one(self,plan,stop,report):
   for dest,group in plan.items():
    if stop():return
    present=self.ensure(dest)
+   if hasattr(self,"folder_names"):dest=self.folder_names.resolve(dest)
    if hasattr(self,"opened"):self.opened(dest)
    todo=[];names=set();known=set();copies={};first={}
    for item in present.values():
@@ -361,7 +376,7 @@ class Cloud:
      res=self.api('fs/copy',dict(src_dir=mount,dst_dir=dest,names=[f['name'] for f in pending])) or {}
     except Exception as e:
      for f in pending:
-      try:submit(mount,[f],slots) if len(pending)>1 and isinstance(e,Problem) and not stop() else complete(f,'提交未确认 · 请重试核对')
+      try:submit(mount,[f],slots) if len(pending)>1 and isinstance(e,Problem) and not stop() else complete(f,'迅雷拒绝文件名' if str(e)=='迅雷拒绝文件名' else '提交未确认 · 请重试核对')
       except Exception:complete(f,'提交未确认 · 请重试核对')
      return
     tasks=res.get('tasks') or []

@@ -4,7 +4,7 @@ from features import status_visible,Features,THEMES,SORTS,FileItem,category
 from panels import Panel,TextDialog,Files,message,plate,Selection,Field,light,clay,soft_shadow
 from extras import Favorites,VERSION,RELEASE,latest,KINDS,accepts,mark
 from batch import Batch,ROOT,under
-import csv, math
+import math
 from collections import Counter
 from PyQt6.QtCore import *
 from PyQt6.QtGui import *
@@ -646,6 +646,8 @@ class Main(Features,QWidget):
    row.addWidget(label(title,'color:#e0e2ed;font-size:14px'));row.addWidget(field,1)
    field.setStyleSheet('min-height:36px;font-size:14px;border-radius:15px')
    if field is self.dst:row.addWidget(self.browse);row.addSpacing(6)
+  self.askNames=QCheckBox('转存前改名');row.addWidget(self.askNames)
+  self.askNames.setToolTip('被拒的目录名会自动替换，无需勾选。勾选后可预先编辑名称。单选文件夹时替换优先路径末级。')
   v=l
   row=box(gap=7);v.addLayout(row)
   self.subhead=label('浏览','font-size:18px;font-weight:bold');row.addWidget(self.subhead);row.addStretch()
@@ -668,9 +670,9 @@ class Main(Features,QWidget):
   self.find.textChanged.connect(self.filter)
   self.exclude.setStyleSheet(self.find.styleSheet());self.exclude.textChanged.connect(self.filter)
   self.all=button('全选',lambda:self.setall(True),None,'flat');self.none=button('清空',lambda:self.setall(False),None,'flat')
-  self.erase=button('清空记录',self.clear_results,'trash');self.erase.setToolTip('清除本次列表，保留任务队列，保留网盘文件和已导出的 CSV')
+  self.erase=button('清空记录',self.clear_results,'trash');self.erase.setToolTip('清除本次列表，保留任务队列，保留网盘文件和已导出的加密文件')
   self.again=button("重试失败及未处理",self.retry_batch)
-  self.export=button('导出结果',self.save,'export')
+  self.export=button('加密导出',self.save,'export');self.export.setToolTip('使用 Windows DPAPI 加密，仅当前 Windows 用户可解密。请勿分享。')
   for b in [self.all,self.none,self.again,self.erase,self.export]:row.addWidget(b)
   self.searchBar=QWidget();searchRow=box(self.searchBar,gap=9);v.addWidget(self.searchBar)
   for title,field in [('搜索',self.find),('排除',self.exclude)]:
@@ -720,6 +722,10 @@ class Main(Features,QWidget):
   except (ValueError,TypeError):pass
   self.update_stats()
   self.setup_features()
+  from covers import CoverDelegate
+  for view in (self.src,self.view):
+   view.covers=CoverDelegate(self,view)
+   view.setItemDelegateForColumn(0,view.covers)
   self.set_theme(self.prefs.value('theme','aurora'),False)
  def choose_theme(self):
   self.picker=ThemePicker(self);self.picker.showPicker()
@@ -1249,6 +1255,15 @@ class Main(Features,QWidget):
   ok=button('确定',dlg.accept,'folder','blue');l.addWidget(ok)
   lst.itemDoubleClicked.connect(lambda _:visit(chosen()));visit('/稍后看')
   if dlg.exec():self.dst.setText(chosen());self.custom.clear()
+ def plan_names(self,choices):
+  if not self.askNames.isChecked():return choices
+  from batch import name_options,apply_names
+  names={}
+  for key,original,suggested in name_options(choices):
+   value,ok=TextDialog.getText(self,'转存前改名','原名：'+original+'\n确认建议名或自行输入。只改迅雷中的名称。',text=suggested)
+   if not ok:return None
+   names[key]=value
+  return apply_names(choices,names)
  def begin(self,remote=None,cross=None,excluded=()):
   remote=isinstance(remote,tuple) and remote
   if not remote and self.scanning and self.query and self.choices():
@@ -1258,6 +1273,9 @@ class Main(Features,QWidget):
   choices,share,destination,custom=remote or (self.choices(),self.share,self.dst.text(),self.custom.text())
   if not choices or self.busy:return
   try:
+   if not remote:
+    choices=self.plan_names(choices)
+    if not choices:return
    work=Batch(share,choices,destination,custom,excluded if remote else self.excluded);work.cross=self.pref('cross') if cross is None else cross
    self.remember(work,choices,'执行中');self.work=work
   except Problem as e:
@@ -1267,8 +1285,8 @@ class Main(Features,QWidget):
  def retry_batch(self):
   if self.busy or not self.work or not self.work.pending():return
   batch=self.batch;changes={}
-  for p in sorted(self.work.rename):
-   name,ok=TextDialog.getText(self,'修改目标目录名','迅雷拒绝创建 '+p[3:]+'\n输入新名称，留空按原名重试。仅修改本次目标。',text=p.split('/')[-1])
+  for p,suggested in self.work.suggestions().items():
+   name,ok=TextDialog.getText(self,'改名并重试','迅雷未接受该名称：'+p[3:]+'\n确认建议名或输入新名称，仅修改本次目标。',text=suggested)
    if not ok or batch!=self.batch or self.busy:return
    changes[p]=name
   try:self.work.remap(changes)
@@ -1320,7 +1338,7 @@ class Main(Features,QWidget):
     except Exception:self.draining=False;self.status('断点更新失败，请检查磁盘');return
    self.summary.setText(('已停止' if self.stop.is_set() else '有待重试项目' if pending else '处理完成')+f'   本次 {n} 项')
    counts=Counter(r[0] if r[0] in ('已校验','已存在','重复已跳过','目录已就绪','未处理') else '失败' for r in self.rows)
-   self.status(('含敏感词的目录可点击「改名并重试」  ·  ' if work.rename else '')+'    '.join(f'{k} {v}' for k,v in counts.items()))
+   self.status((f'自动改名 {work.auto_count} 个目录  ·  ' if work.auto_count else '')+('迅雷未接受部分名称，请点击「改名并重试」  ·  ' if work.rename else '')+'    '.join(f'{k} {v}' for k,v in counts.items()))
    self.result_actions()
   def failed():
    if getattr(work,'recovered',False):
@@ -1333,14 +1351,17 @@ class Main(Features,QWidget):
   self.run(job,done,failed)
  def save(self):
   if not self.rows:self.status('暂无结果');return
-  path,_=Files.getSaveFileName(self,'导出结果','秒传结果.csv','CSV (*.csv)')
-  if path:
-   try:
-    with open(path,'w',encoding='utf-8-sig',newline='') as f:
-     w=csv.writer(f);w.writerow(['状态','文件名','目标目录','字节','GCID'])
-     for r in self.rows:w.writerow(["'"+v if isinstance(v,str) and v.startswith(('=','-','+','@')) else v for v in r])
-    self.status('结果已导出')
-   except OSError:self.status('无法写入，请关闭占用文件的程序或更换路径')
+  path,_=Files.getSaveFileName(self,'加密导出 · 绑定当前 Windows 用户','转存结果.p2tr','加密转存记录 (*.p2tr)')
+  if not path:return
+  if not path.lower().endswith('.p2tr'):return self.status('请使用 .p2tr 扩展名')
+  try:
+   from jobs import seal,unseal
+   blob=seal(dict(format='p2tr-v1',rows=self.rows))
+   if len(unseal(blob)['rows'])!=len(self.rows):raise ValueError()
+   f=QSaveFile(path)
+   if not f.open(QIODevice.OpenModeFlag.WriteOnly) or f.write(blob)!=len(blob) or not f.commit():raise OSError()
+   self.status('已加密导出，仅限当前 Windows 用户解密')
+  except Exception:self.status('加密导出失败，请检查保存位置和权限')
 class GlassStyle(QProxyStyle):
  def pixelMetric(self,metric,option=None,widget=None):
   if isinstance(widget,(QTreeWidget,QTableView,QListWidget)):

@@ -9,11 +9,13 @@ def restore(w):
  rows=saved['latest']
  b=Batch(None,[],'','')
  b.recovered=True;b.account=saved['account']
+ b.rename=set(saved.get("rename",[]))
  w.metrics=dict.fromkeys(w.metrics,0)
  for i,(status,name,dest,size,h) in enumerate(rows):
   p=under(dest)
   f=dict(id=str(i),folder=False,name=name,size=size,hash=h)
   if name!=saved['original'][i][1]:f['original_name']=saved['original'][i][1]
+  if status=='迅雷拒绝文件名':f['_bad_name']=True;b.rename.add(p+'/'+name)
   if status in OK:b.finished.append((p,f,status))
   else:b.todo.setdefault(p,[]).append(f)
   w.measure(status,size,True)
@@ -24,6 +26,7 @@ def restore(w):
 def save(b):
  if not getattr(b,'recovered',False):return
  saved=unseal(path.read_bytes())
+ saved['rename']=sorted(b.rename)
  for p,f,status in b.changes:
   saved['latest'][int(f['id'])]=[status,f['name'],p[3:],f['size'],f['hash']]
  tmp=path.with_suffix('.writing')

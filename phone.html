@@ -259,7 +259,7 @@ html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,trans
 <details id="settings"><summary>保存位置 · 稍后看</summary><div class="line" id="dest"><label class="field grow" data-i="folder"><input id="path" value="/稍后看/单个文件" aria-label="单个文件保存路径"></label><button id="pick">选择目录</button></div>
 <small>默认文件路径。填写下方目录后优先使用下方目录。</small>
 <label class="field" style="margin:10px 0 6px"><small style="white-space:nowrap">优先 /稍后看/</small><input id="custom" placeholder="自定义文件夹名"></label>
-<small>填写后所有文件优先保存到此目录。单选整夹时改名，多选时保留目录结构。</small><label><input type="checkbox" id="cross">扫描「稍后看」跨目录去重</label></details></section>
+<small>填写后所有文件优先保存到此目录。单选整夹时改名，多选时保留目录结构。</small><label><input type="checkbox" id="askNames">转存前改名 · 建议名可编辑</label><small>无需勾选也会自动处理被拒的目录名，包括子目录。勾选后可提前编辑名称。</small><label><input type="checkbox" id="cross">扫描「稍后看」跨目录去重</label></details></section>
 <nav><button class="on" id="browse" data-i="folder">目录</button><button id="results" data-i="history">结果</button><button id="favorites" data-i="star">收藏</button></nav>
 <dialog id="books"><div class="line"><b class="grow">我的收藏</b><button id="addfav">收藏当前链接</button><button id="donefav">完成</button></div><div id="stars"></div><small id="version"></small></dialog>
 <section><div id="tools"><label class="field" data-i="search"><b style="white-space:nowrap">搜索</b><input id="q" type="search" aria-label="搜索关键词" placeholder="名称需包含全部关键词"></label>
@@ -303,6 +303,7 @@ html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,trans
 <footer class="line"><div class="grow"><b id="count">已选 0 项</b><small id="progress">仅尝试 GCID 秒传，不下载原文件</small></div><button class="dark" id="send" disabled>批量秒传</button></footer>
 <dialog id="batchPanel"><div class="line"><b class="grow">任务队列</b><button id="runJobs">开始队列</button><button id="pauseJobs">暂停</button><button id="closeJobs">关闭</button></div><div id="jobsList"></div></dialog><dialog id="picker"><div class="line"><button id="up">上一级</button><strong class="grow" id="location" style="overflow-wrap:anywhere"></strong><button id="cancel">关闭</button></div><div id="folders"></div><button id="choose" class="dark">保存到这里</button></dialog><div id="toast" hidden></div>
 <dialog id="themeChoice"><strong>界面主题</strong><button id="auroraBtn" style="--sw:linear-gradient(140deg,#9377ff,#23c394)">极光玻璃</button><button id="clayBtn" style="--sw:linear-gradient(140deg,#ffa6bd,#adbbef)">黏土拟物</button><button id="risoBtn" style="--sw:linear-gradient(140deg,#ff48b0,#0875ab)">孔版印刷</button><button id="financeBtn" style="--sw:linear-gradient(140deg,#087aba,#653aff)">暗夜金融</button><button id="dispatchBtn" style="--sw:linear-gradient(140deg,#080808,#505050)">极简调度台</button><button id="kangarooBtn" style="--sw:linear-gradient(140deg,#ffd100,#ffbc00)">袋鼠设计</button><button id="pondBtn" style="--sw:linear-gradient(140deg,#202020,#00b956)">闲鱼鱼塘</button><hr><label><input id="dense" type="checkbox">紧凑显示</label><label><input id="warm" type="checkbox">后台预加载</label>
+<label><input type="checkbox" id="covers">视频封面 · 按需加载</label>
 <label><input type="checkbox" id="persist">持久化搜索索引</label>
 <small>下次解析生效。开启后普通索引在电脑加密保存 24 小时。指定的电脑预建索引始终优先复用。关闭将清除此模式的手机索引。</small>
 <hr><strong>长期登录</strong>
@@ -428,7 +429,7 @@ function stats(){
  txt('send',state.task?'停止任务':'批量秒传')
  $('send').disabled=loading||(!state.task&&(!selected.size||state.busy))
  $('clear').disabled=state.busy||!records.length;$('csv').disabled=!records.length||records.length<state.total
- show('retry',result&&state.retry);txt('retry',state.rename?.length?'改名并重试 · '+state.rename.length+' 个目录':'重试失败及未处理');$('retry').disabled=loading||state.busy
+ show('retry',result&&state.retry);txt('retry',state.rename?.length?'改名并重试 · '+state.rename.length+' 个名称':'重试失败及未处理');$('retry').disabled=loading||state.busy
  txt('qty',(result&&$('outcome').selectedIndex?visible.length:records.length)+' 项');$('parse').disabled=loading;show('pause',!!ver&&(reading||$('note').textContent.startsWith('已暂停')||$('note').textContent.startsWith('请求过于频繁')));txt('pause',reading?'暂停':'继续')
 }
 function tab(b){
@@ -475,7 +476,32 @@ $('saveWords').onclick=()=>saveWords(false)
 $('useWords').onclick=()=>saveWords(true)
 const norm=s=>s.normalize('NFKC').toLowerCase().trim()
 function size(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB'}
+$('covers').checked=localStorage.videoCovers==='1'
+$('covers').onchange=()=>{localStorage.videoCovers=$('covers').checked?'1':'0';render()}
+let coverObserver,coverQueue=[],coverActive=0
+function pumpCovers(){
+ while(coverQueue.length&&coverActive<3){
+  const el=coverQueue.shift()
+  if(!el.isConnected||!el.inView||el.loadingCover||!$('covers').checked)continue
+  el.loadingCover=true;coverActive++
+  const version=ver
+  api('cover',{id:el.coverId}).then(r=>{
+   if(!el.isConnected||!r.image||version!==ver||!$('covers').checked)return
+   const img=new Image();img.alt='';img.style.cssText='width:64px;height:40px;flex:none;object-fit:cover;border-radius:9px'
+   img.onload=()=>{if(el.isConnected&&version===ver)el.replaceWith(img)}
+   img.src='data:image/jpeg;base64,'+r.image
+  }).catch(()=>{}).finally(()=>{coverActive--;pumpCovers()})
+ }
+}
 function render(){
+ coverObserver?.disconnect();coverQueue=[]
+ coverObserver=$('covers').checked&&window.IntersectionObserver?new IntersectionObserver(entries=>{
+  for(const e of entries){
+   e.target.inView=e.isIntersecting
+   if(e.isIntersecting)coverQueue.push(e.target)
+  }
+  pumpCovers()
+ }):null
  let q=bounds||norm($('q').value)||(path==='/'&&norm($('exclude').value))
  show('outcome',result)
  const group=t=>['已校验','目录已就绪'].includes(t)?'成功':['重复已跳过','已存在'].includes(t)?'跳过':'失败'
@@ -498,7 +524,13 @@ function render(){
   if(!result)row.append(check)
   let b=document.createElement(result?'div':'button');b.className='grow';let box=document.createElement('div'),sub=document.createElement('small')
   box.textContent=name;sub.textContent=result?id+' · '+size(n)+' · '+folder:(folder?'文件夹':size(n))+(q?' · '+parent:'')
-  box.append(sub);if(!result)b.append(icon(folder?'folder':'file'));b.append(box);row.append(b);list.append(row)
+  box.append(sub);if(!result){
+   const symbol=icon(folder?'folder':'file');b.append(symbol)
+   if(coverObserver&&!folder&&/\.(mp4|mkv|avi|mov|ts|m2ts|webm|wmv|flv|rmvb|m4v|mpg|mpeg|3gp|vob|mts|asf|rm)$/i.test(name)){
+    symbol.coverId=id;coverObserver.observe(symbol)
+   }
+  }
+  b.append(box);row.append(b);list.append(row)
   if(!result)b.onclick=async()=>{
    if(!folder)return check.click()
 
@@ -602,8 +634,15 @@ $('exit').onclick=async()=>{
  key='';delete sessionStorage.pendingPair;delete localStorage.pair;localStorage.loginChanged=String(Date.now());location.reload()
 }
 $('parse').onclick=async()=>{
- loading=true;stats();clearTimeout(debounce);txt('note','正在解析分享…')
- try{await api('load',{persist:$('persist').checked,preload:$('warm').checked,url:$('url').value.trim()});await page()}catch(e){txt('note',e.message)}finally{loading=false;stats()}
+ loading=true;stats();clearTimeout(debounce);clearTimeout(nextPage);coverQueue=[];coverObserver?.disconnect();txt('note','正在解析分享…')
+ try{
+  const loaded=await api('load',{persist:$('persist').checked,preload:$('warm').checked,url:$('url').value.trim()})
+  ver=loaded.ver;scope='';selected.clear();items=[];cursor=0;matchTotal=null;reading=false
+  path='/';limit=100;$('q').value='';resetSize();$('kind').selectedIndex=0
+  $('exclude').value=localStorage.autoWords==='1'?(localStorage.filterWords||''):''
+  if($('exclude').value)await api('scan')
+  await page()
+ }catch(e){txt('note',e.message)}finally{loading=false;stats()}
 }
 $('url').onkeydown=e=>{if(e.key==='Enter')$('parse').click()}
 let debounce
@@ -688,21 +727,36 @@ $('all').onclick=async()=>{
 }
 $('none').onclick=()=>{selected.clear();render()}
 $('browse').onclick=()=>tab(false);$('results').onclick=()=>tab(true)
+async function planNames(){
+ const data={ids:[...selected],ver,exclude:$('exclude').value,custom:$('custom').value,path:$('path').value,cross:$('cross').checked}
+ if(!$('askNames').checked)return data
+ const {options}=await api('names',data)
+ data.names=Object.create(null)
+ for(const [id,original,suggested] of options){
+  const value=await ask('原名：'+original+'\n确认建议名或自行输入。只改迅雷中的名称。',suggested)
+  if(value===null)return null
+  if(!value.trim())throw Error('名称不能为空')
+  data.names[id]=value.trim()
+ }
+ return data
+}
 $('send').onclick=async()=>{
  if(state.task){let batch=state.batch;if(await ask('停止当前转存任务？'))await api('stop',{batch});return}
 
- if(!await ask('转存已选的 '+selected.size+' 项？整夹保存到 /稍后看/'+($('custom').value.trim()||'原文件夹名')+'，单个文件保存到 '+($('custom').value.trim()?'/稍后看/'+$('custom').value.trim():$('path').value) +($('exclude').value.trim()?'。整夹将跳过排除项。':'。整夹包含全部子项。')))return
+ const data=await planNames();if(!data)return
+ const names=Object.values(data.names||{})
+ if(!await ask('转存已选的 '+data.ids.length+' 项？'+(names.length?'\n目标名称：'+names.join('、')+'\n':'')+(data.custom.trim()?'优先路径：/稍后看/'+data.custom.trim()+(names.length&&data.ids.length===1?'（单选文件夹替换末级）':''):'文件夹保存到 /稍后看，单个文件保存到 '+data.path)+(data.exclude.trim()?'。整夹将跳过排除项。':'。整夹包含全部子项。')))return
  loading=true;stats()
- try{await api('send',{cross:$('cross').checked,ids:[...selected],exclude:$('exclude').value,custom:$('custom').value,path:$('path').value});selected.clear();await refresh();tab(true)}finally{loading=false;stats()}
+ try{await api('send',data);selected.clear();await refresh();tab(true)}finally{loading=false;stats()}
 }
 $('retry').onclick=async()=>{
  let batch=state.batch,changes={}
  for(let path of state.rename){
-  let value=await ask('迅雷提示目录名含敏感词：'+path.slice(3)+'\n请输入新目录名，留空按原名重试',path.split('/').pop())
+  let value=await ask('迅雷未接受该名称：'+path.slice(3)+'\n确认建议名或输入新名称，仅修改本次目标。',state.suggestions?.[path]||'')
   if(value===null)return
   changes[path]=value
  }
- if(!await ask('只重试失败和未处理项，跳过已校验、已存在的文件？'))return
+ if(!await ask((Object.keys(changes).length?'新名称：'+Object.values(changes).join('、')+'\n':'')+'只重试失败和未处理项，跳过已校验、已存在的文件？'))return
  loading=true;stats()
  try{await api('retry',{batch,changes});await refresh()}finally{loading=false;stats()}
 }
@@ -749,13 +803,14 @@ $('archiveDelete').onclick=async()=>{
 $('outcome').onchange=render
 $('enqueue').onclick=async()=>{
  if(!selected.size)return toast('请先选择项目')
- await api('enqueue',{ids:[...selected],exclude:$('exclude').value,custom:$('custom').value,path:$('path').value,cross:$('cross').checked})
+ const data=await planNames();if(!data)return
+ await api('enqueue',data)
  selected.clear();render();toast('已加入，打开任务队列开始')
 }
 async function jobs(action='list',id='',changes){
  try{
   let v=await api('queue',{action,id,changes})
-  if(v.rename){let mapping={};for(let path of v.rename){let value=await ask('重命名 '+path.slice(3),path.split('/').pop());if(value===null)return;mapping[path]=value}return jobs(action,id,mapping)}
+  if(v.rename){let mapping={};for(let path of v.rename){let value=await ask('重命名 '+path.slice(3),v.suggestions?.[path]||'');if(value===null)return;mapping[path]=value}return jobs(action,id,mapping)}
   let wrap=$('jobsList');wrap.replaceChildren()
   for(let j of v.jobs){
    let row=document.createElement('div');row.className='line'

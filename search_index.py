@@ -52,9 +52,25 @@ def indexed(scan,share,roots,stop,publish):
  scope=getattr(share,'index_scope','')
  if not scope or not hasattr(share,'sid'):return scan(share,roots,stop,publish)
  def current():return generation.get(scope,0)==share.index_generation and share.index_scope==scope
+ if not current() and getattr(share,'cache_only',False):return False,['索引已变化']
  if not current():return scan(share,roots,stop,publish)
  path=location(share,scope)
  signature=[fields(f) for f in roots]
+ if getattr(share,'cache_only',False):
+  tree={}
+  def emit(chunk):
+   for f,_,parents in chunk:
+    if f['folder']:tree[f['id']]=[]
+    if parents:tree[parents[-1]].append(f)
+   publish(chunk,0,1,0)
+  try:
+   valid=read_index(path,signature,stop,emit)
+   if stop():return True,[]
+   if valid is not True or not current():raise ValueError
+   with share.guard:share.cache.update(tree)
+   return False,[]
+  except InterruptedError:return True,[]
+  except Exception:return False,['固定索引不可用，请重新解析']
  rows=None
  try:
   if not getattr(share,'rebuild',False) and (scope=='pinned' or 0<=time.time()-path.stat().st_mtime<86400):
@@ -73,6 +89,7 @@ def indexed(scan,share,roots,stop,publish):
    if stop():return True,[]
    publish(rows[i:i+2000],count,0,0)
   return False,[]
+ if getattr(share,"cache_only",False):return False,["固定索引不可用，请重新解析"]
  result=[]
  def capture(batch,*args):
   result.extend(batch)
@@ -100,6 +117,20 @@ def indexed(scan,share,roots,stop,publish):
 
 # Encrypt each block separately to avoid a giant temporary Unicode string.
 _MAGIC=b'P2TIDX02'
+def preview(share):
+ from jobs import unseal
+ file=location(share,'pinned')
+ try:
+  info=file.stat()
+  with file.open('rb') as stream:
+   if stream.read(len(_MAGIC))!=_MAGIC:return None
+   n=int.from_bytes(stream.read(8),'little')
+   if not 0<n<=67108864:return None
+   roots,_,total=unseal(stream.read(n))
+   if not isinstance(roots,list) or not roots or total<len(roots):return None
+   return roots,total,(file,info.st_mtime_ns,info.st_size)
+ except Exception:return None
+
 def write_pin(path,signature,rows,stop=lambda:False):
  from jobs import seal
  nonce=uuid.uuid4().hex
@@ -114,7 +145,7 @@ def write_pin(path,signature,rows,stop=lambda:False):
    if stop():raise InterruptedError
    block([nonce,i,[[ids[-1] if ids else None,f['id'],f['name'],f['folder'],f['size'],f.get('hash','')] for f,_,ids in rows[i:i+8192]]])
 
-def read_index(path,signature,stop=lambda:False):
+def read_index(path,signature,stop=lambda:False,emit=None):
  from jobs import unseal
  with path.open('rb') as stream:
   if stream.read(len(_MAGIC))!=_MAGIC:
@@ -134,13 +165,17 @@ def read_index(path,signature,stop=lambda:False):
   if sig!=signature:return None
   folders={None:('/',())}
   rows=[]
-  while len(rows)<total:
+  count=0
+  while count<total:
    if stop():raise InterruptedError
    token,index,batch=block()
-   if token!=nonce or index!=len(rows) or not batch:raise ValueError
+   if token!=nonce or index!=count or not batch:raise ValueError
    for parent,key,name,folder,size,h in batch:
     location,ids=folders[parent]
     if folder:folders[key]=(location.rstrip('/')+'/'+name,ids+(key,))
     rows.append((dict(id=key,name=name,folder=folder,size=size,hash=h),location,ids))
-  if len(rows)!=total or stream.read(1):raise ValueError
-  return rows
+   count+=len(batch)
+   if emit:
+    emit(rows);rows=[]
+  if count!=total or stream.read(1):raise ValueError
+  return True if emit else rows

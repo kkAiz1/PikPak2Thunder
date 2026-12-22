@@ -133,6 +133,9 @@ class Features:
   choices,share,dest,custom=request or (self.choices(),self.share,self.dst.text(),self.custom.text())
   try:
    need(self.jobs and choices,'请先选择文件或文件夹')
+   if not request:
+    choices=self.plan_names(choices)
+    if not choices:return
    b=Batch(share,choices,dest,custom,excluded if request else self.excluded);b.cross=self.pref('cross') if cross is None else cross
    self.remember(b,choices,'等待中')
    self.status('已加入队列，可继续添加分享，点击「任务队列」开始')
@@ -281,7 +284,7 @@ class Features:
   l=QVBoxLayout(d);l.setContentsMargins(24,10,24,20);l.setSpacing(10)
   themes=type(self.types)();themes.setFixedSize(148,36);themes.setStyleSheet(self.types.styleSheet());themes.addItems(THEMES.values());themes.setCurrentText(THEMES[self.theme]);themeRow=QHBoxLayout();themeRow.addWidget(QLabel("界面主题"));themeRow.addStretch();themeRow.addWidget(themes);l.addLayout(themeRow)
   l.addSpacing(4);toggles={}
-  for key,title,default in [('dense','紧凑列表',False),('cross','跨目录去重 · 扫描整个「稍后看」，耗时更长',False),('direct','解析分享时直连，不使用系统代理（下次解析生效）',False),('preload','解析后在后台预加载目录',True),('persistentSearch','持久化搜索索引 · 加密缓存 24 小时，关闭即清除',False),('updates','启动时及每天检查 GitHub 更新',True)]:
+  for key,title,default in [('dense','紧凑列表',False),('covers','视频封面 · 仅按需加载图片，不保存到磁盘',False),('cross','跨目录去重 · 扫描整个「稍后看」，耗时更长',False),('direct','解析分享时直连，不使用系统代理（下次解析生效）',False),('preload','解析后在后台预加载目录',True),('persistentSearch','持久化搜索索引 · 加密缓存 24 小时，关闭即清除',False),('updates','启动时及每天检查 GitHub 更新',True)]:
    c=QCheckBox(title);c.setChecked(self.pref(key,default));l.addWidget(c);toggles[key]=c
   l.addSpacing(5)
   note=QLabel('清除普通缓存会保留固定索引、收藏和任务。')

@@ -59,9 +59,37 @@ class Mobile:
    self.folders+=int(f['folder']);self.items[f['id']]=(f,parents)
    self.by_path.setdefault(path,[]).append(len(self.index))
    self.index.append([f['id'],f['name'],f['folder'],f['size'],path])
+ def validate_pin(self,share,roots,url):
+  signature=[si.fields(f) for f in roots]
+  self.loaded_at=time.monotonic()
+  share.checking=True
+  def validate():
+   try:
+    live=Share(url);current=live.root()
+    if signature!=[si.fields(f) for f in current]:raise Problem('目录已变化')
+    if not hasattr(live,"headers"):return
+    with share.guard:
+     share.headers=live.headers;share.dev=live.dev;share.code=live.code;share.expire=live.expire
+   except Exception:share.invalid=True
+   finally:share.checking=False
+  threading.Thread(target=validate,daemon=True).start()
  def api(self,d):
   w=self.w;op=d['op']
   scope='private' if hasattr(self,'desktop') else 'shared'
+  if op=='cover':
+   import base64
+   from covers import get,kind
+   k=d.get('id')
+   with self.lock:
+    need(self.ver and self.ver==d.get('ver') and isinstance(k,str) and k in self.items,'请刷新分享')
+    sh=self.share;f=self.items[k][0]
+   if kind(f)!='视频':return {}
+   for _ in range(120):
+    if not getattr(sh,'checking',False):break
+    time.sleep(.1)
+   if self.ver!=d.get('ver') or getattr(sh,'checking',False) or getattr(sh,'invalid',False):return {}
+   data=get(sh,k)
+   return dict(image=base64.b64encode(data).decode('ascii')) if data and self.ver==d.get('ver') else {}
   if op=='forgetIndex':
    si.clear(scope)
    return {}
@@ -72,7 +100,7 @@ class Mobile:
     if action=='resume':
      need(not w.busy,'桌面忙')
      b=w.jobs.restore(jid,w.stop.is_set)
-     if b.rename and 'changes' not in d:return dict(rename=sorted(b.rename))
+     if b.rename and 'changes' not in d:return dict(rename=sorted(b.rename),suggestions=b.suggestions())
      b.remap(d.get('changes',{}));w.work=b;w.execute_batch()
     elif action!='list':w.queue_action(action,jid)
     return dict(jobs=w.jobs.listing() if w.jobs else [],active=w.draining)
@@ -99,7 +127,7 @@ class Mobile:
     import recovered
     return dict(archive=scope=='private' and recovered.path.exists(),instance=self.run_id,metrics=w.metrics.copy(),lifetime=w.lifetime.copy(),account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
      message=w.msg.text() if w.transferring or w.rows else '',summary=w.summary.text() if w.transferring else '',
-     retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
+     retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],suggestions=w.work.suggestions() if not w.busy and w.work and w.work.rename else {},total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
    return self.gui(state)
   if op=='retry':
    def retry():
@@ -128,28 +156,45 @@ class Mobile:
   with self.lock:
    if op=='load':
 
-    share=Share(d['url']);si.configure(share,scope,d.get('persist') is True);roots=share.root()
+    # A private snapshot and online validation run independently.
+    share=getattr(Share,'deferred',Share)(d['url'])
+    si.configure(share,scope,d.get('persist') is True)
+    pin=si.preview(share) if si.pinned(share) and not (getattr(getattr(self,'share',None),'invalid',False) and self.share.sid==share.sid) else None
     stamp=None
-    if si.pinned(share):
-     try:
+    if pin:
+     roots,total,stamp=pin
+     if stamp==getattr(self,'pin_stamp',None) and not getattr(self.share,'invalid',False) and (self.complete or (self.reading and not self.abort.is_set())):
+      if time.monotonic()-self.loaded_at>=120 and not self.share.checking:
+       self.validate_pin(self.share,roots,d['url'])
+      self.ver=token_urlsafe(12)
+      return dict(ver=self.ver)
+     share.cache_only=True;share.checking=True;share.expected=total
+     share.cache['']=roots
+    else:
+     roots=share.root()
+     if si.pinned(share):
       file=si.location(share,'pinned')
-      info=file.stat()
-      stamp=(file,info.st_mtime_ns,info.st_size,[si.fields(f) for f in roots])
-     except OSError:pass
-    if stamp and self.complete and not self.reading and stamp==getattr(self,'pin_stamp',None):
-     # Keep this phone scope's existing lookup tables after the online root check.
-     with self.share.guard:share.cache.update(self.share.cache)
-     self.share=share;self.roots=roots;self.ver=token_urlsafe(12)
-     self.note=f'已复用电脑加密索引 · {len(self.index)-self.folders} 文件 · {self.folders} 目录'
-     return dict(ver=self.ver)
+      try:
+       stat=file.stat()
+       stamp=(file,stat.st_mtime_ns,stat.st_size,[si.fields(f) for f in roots])
+      except OSError:pass
+      if stamp and stamp==getattr(self,'pin_stamp',None) and self.complete and not self.reading:
+       with self.share.guard:share.cache.update(self.share.cache)
+       self.share=share;self.roots=roots;self.ver=token_urlsafe(12)
+       return dict(ver=self.ver)
     self.match_key=None;self.matches=[];self.pin_stamp=stamp
     self.abort.set();self.abort=threading.Event();self.reading=False;self.seen_hash=set();self.folders=0;self.progress=0
     self.ver=token_urlsafe(12);self.items={};self.index=[];self.by_path={};self.share=share;self.roots=roots
     self.note=share.mode;self.complete=False
     self.add((f,'/',()) for f in roots)
+    if pin:
+     self.note='正在读取电脑加密索引'
+     self.validate_pin(share,roots,d['url'])
     if d.get('preload',True) or si.pinned(share):self.api(dict(op='scan',ver=self.ver))
     return dict(ver=self.ver)
    if op=='page':
+    if getattr(getattr(self,'share',None),'invalid',False):
+     raise Problem('在线验证失败或目录已变化，请再次解析以刷新')
     same=d['ver']==self.ver
     i=max(0,int(d['start'])) if same else 0
     terms=si.terms(folded(d.get('q',''))) if same else []
@@ -161,6 +206,8 @@ class Mobile:
      need(isinstance(bounds,list) and len(bounds)==2 and type(bounds[0]) is int and bounds[0]>=0 and (bounds[1] is None or type(bounds[1]) is int and bounds[1]>=bounds[0]),'文件大小范围无效')
     rows=[]
     browse=not bounds and not terms and t==KINDS[0] and not (excluded and path=='/')
+    if not browse and self.reading and getattr(getattr(self,'share',None),'cache_only',False) and d.get('paged'):
+     return dict(ver=self.ver,rows=[],cursor=0,total=0,reading=True,note=self.note,progress=self.progress)
     if same and not browse and self.complete and d.get('paged') is True:
      # Keep one result set per phone scope. Never persist search queries.
      mode=d.get('sort',0)
@@ -204,7 +251,9 @@ class Mobile:
      if not si.in_range(self.items[row[0]][0],bounds):continue
      if not si.matches(self.items[row[0]][0]['_search'],terms,row[4],excluded,d.get('anyWord') is True):continue
      rows.append(row)
-    return dict(ver=self.ver,rows=rows,cursor=i,total=len(self.index),reading=self.reading,note=self.note,progress=self.progress)
+    checking=getattr(getattr(self,'share',None),'checking',False)
+    note=self.note+(' · 正在核对分享' if checking else '')
+    return dict(ver=self.ver,rows=rows,cursor=i,total=len(self.index),reading=self.reading or checking,note=note,progress=self.progress)
    need(self.ver and d['ver']==self.ver,'分享已更换，请刷新')
 
    if op=='scan':
@@ -214,12 +263,22 @@ class Mobile:
      def publish(rows,n,left,errors):
       with self.lock:
        if abort is not self.abort:return
-       self.add(rows);self.progress=round(100*(n+errors)/max(1,n+errors+left));self.note=f'{len(self.index)-self.folders} 文件 · {self.folders} 目录 · 待查 {left} · 失败 {errors}'
+       self.add(rows)
+       if getattr(share,'cache_only',False):
+        self.progress=min(99,round(len(self.index)*100/share.expected));self.note=f'正在读取加密索引 · {self.progress}%'
+        return
+       self.progress=round(100*(n+errors)/max(1,n+errors+left));self.note=f'{len(self.index)-self.folders} 文件 · {self.folders} 目录 · 待查 {left} · 失败 {errors}'
      def run():
       try:
        stopped,errors=self.scan(share,roots,abort.is_set,publish)
        if abort is not self.abort:return
        self.complete=not stopped and not errors
+       if getattr(share,'cache_only',False):
+        if errors:share.invalid=True
+        if self.complete:
+         self.seen_hash.clear();self.progress=100
+         self.note=f'已复用电脑加密索引 · {len(self.index)-self.folders} 文件 · {self.folders} 目录'
+         return
        self.note=errors[0] if errors and errors[0].startswith('请求过于频繁') else ('已暂停 · ' if stopped else '搜索完成 · ')+self.note+getattr(share,'index_note','')
       finally:
        if abort is self.abort:self.reading=False
@@ -228,16 +287,23 @@ class Mobile:
    if op=='open':
 
     k=d['id'];f,parents=self.items[k];need(f['folder'],'请选择目录')
+    if getattr(self.share,'cache_only',False):return {}
     row=next(x for x in self.index if x[0]==k)
     self.add((v,row[4].rstrip('/')+'/'+f['name'],parents+(k,)) for v in self.share.ls(k))
     return {}
-   need(op in ('send','enqueue'),'未知操作')
+   need(op in ('send','enqueue','names'),'未知操作')
+   need(not getattr(self.share,'checking',False),'正在核对分享，请稍后再转存')
+   need(not getattr(self.share,'invalid',False),'分享验证失败，请重新解析')
+   need(not getattr(self.share,'cache_only',False) or self.complete,'请等加密索引读取完成后再转存')
    ids=set(d['ids']);need(ids and ids<=self.items.keys(),'请重新选择文件')
    choices=[f for k,(f,parents) in self.items.items() if k in ids and not ids.intersection(parents)]
    excluded=si.terms(d.get('exclude',''))
    for f in choices:
     parents=self.items[f['id']][1]
     need(not any(si.blocked(self.items[k][0]['name'],excluded) for k in parents),'选中项位于已排除目录，请重新勾选')
+   from batch import name_options,apply_names
+   if op=='names':return dict(options=name_options(choices))
+   choices=apply_names(choices,d.get('names'))
    path=d['path'].strip()
    def begin():
     request=(choices,self.share,path,d.get('custom',''))
@@ -263,7 +329,7 @@ class Mobile:
     self.send_header('Content-Type',('text/html' if isinstance(data,bytes) else 'application/json')+'; charset=utf-8')
     self.send_header('Cache-Control','no-store')
     self.send_header('Referrer-Policy','no-referrer')
-    self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+    self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'")
     self.end_headers()
     self.wfile.write(payload)
    def do_GET(self):

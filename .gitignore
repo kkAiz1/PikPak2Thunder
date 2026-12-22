@@ -6,6 +6,8 @@
 !/requirements.txt
 !/main.py
 !/core.py
+!/covers.py
+!/covers_test.py
 !/vault.py
 !/search_test.py
 !/test_folders.py
