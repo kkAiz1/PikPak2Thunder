@@ -21,7 +21,12 @@ class LazyShare:
   self.url=url;self.stop=stop;self.obj=None
  def ls(self,key):
   if self.obj is None:
-   sh=Share(self.url,self.stop);sh.root();self.obj=sh
+   import search_index as si
+   sh=Share(self.url,self.stop);roots=sh.root()
+   if si.pinned(sh):
+    si.configure(sh,'pinned',True)
+    si.indexed(lambda *args:(True,[]),sh,roots,self.stop,lambda *args:None)
+   self.obj=sh
   return self.obj.ls(key)
 
 class Jobs:
@@ -55,7 +60,7 @@ class Jobs:
   finished={(p,f['id']) for p,f,_ in b.finished}
   todo={p:[f for f in fs if (p,f['id']) not in finished] for p,fs in b.todo.items()}
   todo={p:fs for p,fs in todo.items() if fs or not b.todo[p]}
-  value=dict(url=b.url,todo=todo,unread=b.unread+(folders or []),rename=list(b.rename),created=list(b.created),finished=b.finished,cross=b.cross,account=getattr(b,'account',''))
+  value=dict(url=b.url,excluded=b.excluded,todo=todo,unread=b.unread+(folders or []),rename=list(b.rename),created=list(b.created),finished=b.finished,cross=b.cross,account=getattr(b,'account',''))
   self.sql('INSERT INTO jobs VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,data=excluded.data',b.jid,seal(b.title),status,seal(value))
  def add(self,b,choices,status='等待中'):
   sh=b.share

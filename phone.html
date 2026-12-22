@@ -118,7 +118,7 @@ nav:before{box-shadow:none}
 </style><style id="pastel" media="not all">:root{color-scheme:light;--ink:#5b374e;--sub:#885970;--berry:#a03966;
  --cream:linear-gradient(145deg,#fffefd,#fff5ee 48%,#ffe7d9);
  --candy:linear-gradient(150deg,#ffa5bf,#ff85a9 44%,#f36699);
- --grape:linear-gradient(145deg,#eee1ff,#d4c0ff 45%,#bea4ef);
+ --grape:linear-gradient(145deg,#eef4ff,#cfddff 45%,#afc4f0);
  --puff:inset 2px 3px 4px #ffffffe0,inset -2px -3px 5px #b36a8624,0 8px 17px #b259812b,-4px -4px 11px #fff9;
  --soft:inset 1px 2px 3px #fffd,inset -1px -3px 4px #ae54802e,0 4px 8px #bd72963d;
  --pressed:inset 3px 5px 8px #d5809d59,inset -2px -3px 5px white;
@@ -172,12 +172,6 @@ header{gap:6px}
 header h1{font-size:15px}
 </style>
 <style>
-html[data-theme=ocean] body:before{background:radial-gradient(ellipse at left top,#195f6d,transparent 68%),linear-gradient(145deg,#061a29,#112b53)}
-html[data-theme=dusk] body:before{background:radial-gradient(ellipse at left top,#89482c,transparent 66%),linear-gradient(145deg,#201414,#542344)}
-html[data-theme=paper]{background:#e2edf2;--ink:#213e48;--sub:#355763;--cream:linear-gradient(145deg,#fff,#f6fafb);--berry:#245969;--candy:#326c7a;--grape:#d0e8ec;--soft:0 1px 4px #22445520;--puff:0 6px 16px #23445615;--pressed:inset 0 1px 4px #23445625}
-html[data-theme=paper] .field,html[data-theme=paper] nav:before{background:#e5f1f5}
-html[data-theme=paper] h2,html[data-theme=paper] small,html[data-theme=paper] #note,html[data-theme=paper] nav button{color:#285263}
-body.dense .row{min-height:44px}body.dense .row small{display:inline;margin-left:6px}body.dense .row button{font-size:14px}
 select{font:inherit;font-size:14px;color:inherit;border:1px solid #9996;border-radius:16px;padding:6px;background:#8881;max-width:100%}
 #batchPanel .line,#stars .line{flex-wrap:wrap}#jobsList button,#stars button{padding:0 7px}
 #jobsList .line{border-top:1px solid #9994;padding:8px 0}#jobsList span{overflow-wrap:anywhere}
@@ -188,6 +182,67 @@ select{font:inherit;font-size:14px;color:inherit;border:1px solid #9996;border-r
 #settings>label:not(.field){margin-top:8px}
 .row button{gap:11px}
 body.dense .row small{margin-left:10px}
+html[data-theme=riso]{--base:#f3e9d6;--card:#fff9ee;--field:#fffdf5;--ink:#142459;--sub:#414e73;--edge:#22366a;--main:#ff48b0;--on:#111943;--accent:#0875ab;--focus:#193769;--selected:#ffcee4;--radius:4px;color-scheme:light}
+html[data-theme=finance]{--base:#0c0e11;--card:#191b20;--field:#25272e;--ink:#fafbff;--sub:#c0c6d2;--edge:#414550;--main:#087aba;--on:#ffffff;--accent:#653aff;--focus:#68cef9;--selected:#233650;--radius:19px;color-scheme:dark}
+html[data-theme=dispatch]{--base:#e6e6e6;--card:#ffffff;--field:#f1f1f1;--ink:#101010;--sub:#505050;--edge:#cccccc;--main:#080808;--on:#ffffff;--accent:#505050;--focus:#111111;--selected:#e1e1e1;--radius:17px;color-scheme:light}
+html[data-theme=kangaroo]{--base:#fff8d9;--card:#ffffff;--field:#fffef9;--ink:#171610;--sub:#605737;--edge:#e8c83d;--main:#ffd100;--on:#171200;--accent:#ffbc00;--focus:#825100;--selected:#ffed93;--radius:18px;color-scheme:light}
+html[data-theme=pond]{--base:#fffce4;--card:#ffffff;--field:#ffffff;--ink:#212121;--sub:#4d5148;--edge:#222222;--main:#202020;--on:#ffea00;--accent:#00b956;--focus:#00793c;--selected:#ffec00;--radius:19px;color-scheme:light}
+
+html.atlas{background:var(--base);--dim:var(--sub);--surface:var(--card);color:var(--ink)}
+.atlas body{background:none;color:var(--ink)}
+.atlas body:before{background:var(--base)}
+.atlas :is(header,h1,h2,#heading,#tools,#settings,#askText,dialog,input,textarea){color:var(--ink)}
+.atlas :is(small,#progress,#note,#empty,#hint,summary,.row small,input::placeholder){color:var(--sub)}
+.atlas :is(section,dialog,footer,nav),.atlas #ask,.atlas #toast,.atlas #themeChoice{color:var(--ink);background:var(--card);box-shadow:0 4px 15px #1111;backdrop-filter:none;border:1px solid var(--edge);border-radius:var(--radius)}
+.atlas :is(button,select,.field,textarea,option),.atlas #kind,.atlas #kind option{background:var(--field);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge);border:0;border-radius:var(--pill,30px)}
+.atlas .field:focus-within{box-shadow:inset 0 0 0 2px var(--focus)}
+.atlas :is(#mark,.dark,#send,#parse){color:var(--on);background:var(--cta,var(--main));box-shadow:none}
+.atlas :is(#send:disabled,button:disabled){color:var(--sub);background:var(--field);opacity:.85}
+.atlas :is(nav button,nav button.on,.row button,.plain){color:var(--ink);background:none;box-shadow:none}
+.atlas :is(nav:before,#themeChoice button[aria-pressed=true]){background:var(--selected);color:var(--ink);box-shadow:none}
+.atlas .row{border-color:var(--edge)}
+.atlas .row svg,.atlas .row.folder svg{color:var(--focus)}
+.atlas input[type=checkbox]{border:1px solid var(--sub);background:var(--field)}
+.atlas input[type=checkbox]:checked{background:var(--focus);border-color:var(--focus)}
+.atlas #empty svg.aurora{display:block}
+.atlas #empty svg.mascot{display:none}
+.atlas #a stop,.atlas #b stop,.atlas #halo stop{stop-color:var(--main)}
+.atlas #a stop:last-child,.atlas #b stop:last-child{stop-color:var(--accent)}
+.atlas .aurora path[stroke=white]{stroke:var(--on)}
+.atlas .aurora path[opacity]{fill:var(--ink)}
+.atlas progress::-webkit-progress-value{background:var(--cta,var(--main))}
+html[data-theme=riso]{--pill:4px}
+html[data-theme=riso] body:before{background:radial-gradient(#ff48b054 1px,transparent 1.4px) 0 0/9px 9px,var(--base)}
+html[data-theme=riso] :is(section,footer,nav,dialog){box-shadow:3px 3px #ff91c7}
+html[data-theme=riso] #parse{box-shadow:3px 3px #183465}
+html[data-theme=finance]{--cta:linear-gradient(120deg,#0084bb,#5639ef)}
+html[data-theme=finance] body:before{background:linear-gradient(145deg,#1a1d22,#090b0e)}
+html[data-theme=dispatch] body:before{background:linear-gradient(145deg,#fff,#ddd)}
+html[data-theme=kangaroo] body:before{background:radial-gradient(circle at 88% 0%,#ffe47b,transparent 46%),#fffdf1}
+html[data-theme=pond] :is(section,footer,dialog){box-shadow:4px 4px #ffea00;border:1.5px solid #222}
+html[data-theme=pond] #pick{background:#00b956;color:#072710;font-weight:700;box-shadow:none}
+html[data-theme=pond] progress::-webkit-progress-value{background:repeating-linear-gradient(45deg,#ffe900 0 6px,#00b956 6px 12px)}
+html[data-theme=clay] body{background:linear-gradient(155deg,#fff5ed,#f5e2d5)}
+html[data-theme=clay] #parse{background:#ffabc0;color:#602740;box-shadow:0 5px #da708b,0 9px 14px #dc749139}
+#themeChoice{max-height:85dvh;overscroll-behavior:contain}
+#themeChoice button[id$=Btn]{display:flex;align-items:center;gap:10px;width:100%;margin:5px 0;padding:0 14px;min-height:40px}
+#themeChoice button[id$=Btn]:before{content:'';width:18px;height:18px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px #8884}
+#themeChoice button[aria-pressed=true]:after{content:'✓';margin-left:auto}
+
+.atlas input::placeholder{color:var(--sub)}
+.atlas #parse,.atlas #send:enabled{background:var(--cta,var(--main));color:var(--on)}
+.atlas nav button,.atlas .row button,.atlas .plain{background:none;box-shadow:none;border:0}
+.atlas nav button.on{background:var(--selected);color:var(--ink)}
+.atlas nav:before{display:none}
+.atlas #themeChoice button[aria-pressed=true]{background:var(--selected);color:var(--ink)}
+.atlas #themeChoice button:not([aria-pressed=true]){background:var(--field);color:var(--ink)}
+.atlas #themeChoice{padding:14px}
+.atlas option{background:var(--field);color:var(--ink)}
+@media(max-width:410px){header{gap:5px}header h1{font-size:15px}#theme,#exit{padding:0 7px;font-size:12px}#mark{flex-shrink:0;width:35px;height:35px}}
+html[data-theme=finance] input[type=checkbox]:checked:before{border-color:#111925}
+html[data-theme=clay] .dark:enabled{color:#602740}
+html[data-theme=pond] #pick{background:#11cf63;color:#032413}
+html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,transparent 1.4px) 0 0/9px 9px,var(--base)}
 </style><header><div id="mark" data-i="swap"></div><div class="grow"><h1>PikPak2Thunder</h1><small id="account">正在连接电脑…</small></div><button id="theme" aria-label="切换主题">极光玻璃</button><button id="exit" class="plain">断开</button></header>
 <details style="margin:12px 0"><summary id="modeLabel">独立记录 · 不与电脑同步</summary>
 <label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input type="checkbox" id="recordSync">与电脑同步记录</label>
@@ -200,12 +255,14 @@ body.dense .row small{margin-left:10px}
 <small>填写后所有文件优先保存到此目录。单选整夹时改名，多选时保留目录结构。</small><label><input type="checkbox" id="cross">扫描「稍后看」跨目录去重</label></details></section>
 <nav><button class="on" id="browse" data-i="folder">目录</button><button id="results" data-i="history">结果</button><button id="favorites" data-i="star">收藏</button></nav>
 <dialog id="books"><div class="line"><b class="grow">我的收藏</b><button id="addfav">收藏当前链接</button><button id="donefav">完成</button></div><div id="stars"></div><small id="version"></small></dialog>
-<section><div id="tools"><label class="field" data-i="search"><input id="q" type="search" placeholder="全局搜索：关键词 关键词 -排除词"></label>
-<small style="display:block;margin:6px 0">空格分隔必含词，-词 排除。整夹转存包含所有子项。</small><div id="sortBar" class="line"><select id="sort" aria-label="文件排序"><option>默认顺序</option><option>名称升序</option><option>名称降序</option><option>大小升序</option><option>大小降序</option><option>文件类型</option></select><button id="enqueue" class="plain">加入队列</button><button id="queue" class="plain">任务队列</button></div><div class="line" id="trail"><select id="kind" title="重复副本按 GCID 和大小识别" aria-label="文件类型"><option>全部类型</option><option>文件夹</option><option>视频</option><option>图片</option><option>音频</option><option>文档</option><option>压缩包</option><option>字幕</option><option>其他</option><option>重复副本</option></select><button id="back" class="plain">‹ 返回</button><span class="grow" id="here">全部文件</span><button id="all" class="plain">全选</button><button class="plain" id="none">清空</button></div>
+<section><div id="tools"><label class="field" data-i="search"><b style="white-space:nowrap">搜索</b><input id="q" type="search" aria-label="搜索关键词" placeholder="名称需包含全部关键词"></label>
+<label class="field" style="margin-top:8px"><span aria-hidden="true">⊖</span><b style="white-space:nowrap">排除</b><input id="exclude" type="search" aria-label="排除关键词" placeholder="文件名或任意上级目录"></label>
+<small style="display:block;margin:6px 0">空格或逗号分词。排除任一词，整夹转存也生效。</small>
+<div class="line" style="justify-content:space-between;flex-wrap:wrap;gap:4px"><select id="matchMode" aria-label="匹配模式"><option>全部匹配</option><option>任一匹配</option></select><button id="rangeBtn" class="plain">文件大小</button><button id="wordsBtn" class="plain">排除词库</button></div><div id="sortBar" class="line"><select id="sort" aria-label="文件排序"><option>默认顺序</option><option>名称升序</option><option>名称降序</option><option>大小升序</option><option>大小降序</option><option>文件类型</option></select><button id="enqueue" class="plain">加入队列</button><button id="queue" class="plain">任务队列</button></div><div class="line" id="trail"><select id="kind" title="重复副本按 GCID 和大小识别" aria-label="文件类型"><option>全部类型</option><option>文件夹</option><option>视频</option><option>图片</option><option>音频</option><option>文档</option><option>压缩包</option><option>字幕</option><option>其他</option><option>重复副本</option></select><button id="back" class="plain">‹ 返回</button><span class="grow" id="here">全部文件</span><button id="all" class="plain">全选</button><button class="plain" id="none">清空</button></div>
 <progress id="scanProgress" hidden style="width:100%;height:6px" max="100"></progress><div class="line"><small class="grow" id="note"></small><button id="pause" class="plain" hidden>暂停</button></div></div>
-<select id="outcome" aria-label="筛选结果" hidden><option>全部结果</option><option>成功</option><option>失败</option><option>跳过</option></select><div id="actions" class="line" hidden><b class="grow" id="qty"></b><button id="csv">导出</button><button id="clear">清除记录</button></div>
+<div id="metrics" hidden style="padding:10px 0;line-height:1.8"><strong id="rate"></strong><div id="counts"></div><small id="volumes"></small></div><select id="outcome" aria-label="筛选结果" hidden><option>全部结果</option><option>成功</option><option>失败</option><option>跳过</option></select><div id="actions" class="line" hidden><b class="grow" id="qty"></b><button id="csv">导出</button><button id="clear">清除记录</button></div>
 <button id="retry" class="dark" style="width:100%;margin:12px 0" hidden>重试失败及未处理</button>
-<div id="list"></div><div id="empty"><svg aria-hidden="true" class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 118"><defs>
+<button id="retrySearch" hidden>重试搜索</button><div id="list"></div><div id="empty"><svg aria-hidden="true" class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 118"><defs>
 <linearGradient id="pastel-a" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#ffd2dc"/><stop offset=".24" stop-color="#ff98b7"/><stop offset=".87" stop-color="#f46597"/><stop offset="1" stop-color="#db5386"/></linearGradient>
 <radialGradient id="pastel-b" cx=".32" cy=".15" r=".92"><stop stop-color="#f5edff"/><stop offset=".35" stop-color="#d7c2ff"/><stop offset=".87" stop-color="#ae8bea"/><stop offset="1" stop-color="#9872d6"/></radialGradient>
 <radialGradient id="pastel-c" cx=".35" cy=".2" r=".87"><stop stop-color="#fffdf9"/><stop offset=".6" stop-color="#fff3ed"/><stop offset="1" stop-color="#f4b8b0"/></radialGradient>
@@ -234,21 +291,29 @@ body.dense .row small{margin-left:10px}
 <circle cx="27" cy="72" r="5" fill="url(#b)" stroke="url(#edge)"/><circle cx="153" cy="14" r="8" fill="url(#a)" stroke="url(#edge)"/><path d="M175 47Q175 58 185 58Q175 58 175 70Q175 58 165 58Q175 58 175 47" fill="#aff8ef"/></svg><span id="hint">解析分享链接后，在这里勾选文件</span></div><button id="more" hidden>显示更多</button></section>
 <footer class="line"><div class="grow"><b id="count">已选 0 项</b><small id="progress">仅尝试 GCID 秒传，不下载原文件</small></div><button class="dark" id="send" disabled>批量秒传</button></footer>
 <dialog id="batchPanel"><div class="line"><b class="grow">任务队列</b><button id="runJobs">开始队列</button><button id="pauseJobs">暂停</button><button id="closeJobs">关闭</button></div><div id="jobsList"></div></dialog><dialog id="picker"><div class="line"><button id="up">上一级</button><strong class="grow" id="location" style="overflow-wrap:anywhere"></strong><button id="cancel">关闭</button></div><div id="folders"></div><button id="choose" class="dark">保存到这里</button></dialog><div id="toast" hidden></div>
-<dialog id="themeChoice"><strong>界面主题</strong><button id="auroraBtn">极光玻璃</button><button id="clayBtn">黏土拟物</button><button id="oceanBtn">深海薄荷</button><button id="duskBtn">暮光琥珀</button><button id="paperBtn">晨雾白</button>
-<hr><label><input id="dense" type="checkbox">紧凑显示</label><label><input id="warm" type="checkbox">后台预加载</label>
+<dialog id="themeChoice"><strong>界面主题</strong><button id="auroraBtn" style="--sw:linear-gradient(140deg,#9377ff,#23c394)">极光玻璃</button><button id="clayBtn" style="--sw:linear-gradient(140deg,#ffa6bd,#adbbef)">黏土拟物</button><button id="risoBtn" style="--sw:linear-gradient(140deg,#ff48b0,#0875ab)">孔版印刷</button><button id="financeBtn" style="--sw:linear-gradient(140deg,#087aba,#653aff)">暗夜金融</button><button id="dispatchBtn" style="--sw:linear-gradient(140deg,#080808,#505050)">极简调度台</button><button id="kangarooBtn" style="--sw:linear-gradient(140deg,#ffd100,#ffbc00)">袋鼠设计</button><button id="pondBtn" style="--sw:linear-gradient(140deg,#202020,#00b956)">闲鱼鱼塘</button><hr><label><input id="dense" type="checkbox">紧凑显示</label><label><input id="warm" type="checkbox">后台预加载</label>
 <label><input type="checkbox" id="persist">持久化搜索索引</label>
-<small>下次解析生效。开启会在电脑加密保存文件名、目录及哈希，复用 24 小时。关闭将清除此模式的手机索引。</small>
+<small>下次解析生效。开启后普通索引在电脑加密保存 24 小时。指定的电脑预建索引始终优先复用。关闭将清除此模式的手机索引。</small>
 <button id="forgetIndex">清除手机索引</button>
-<button id="themeDone"  class="plain">完成</button></dialog><dialog id="ask" aria-labelledby="askTitle"><form method="dialog"><h3 id="askTitle"></h3><p id="askText"></p><label id="askField" class="field"><input id="askInput" autocomplete="off" aria-label="名称"></label><div class="line"><button type="button" id="askCancel">取消</button><button class="dark" value="ok" id="askOk">确定</button></div></form></dialog>
+<button id="themeDone"  class="plain">完成</button></dialog><dialog id="ranges"><h3>文件大小</h3><small>包含上下限，留空不限。启用后只显示文件。</small>
+<div class="line"><label class="field grow"><input id="minSize" inputmode="decimal" placeholder="最小" aria-label="最小值"></label><label class="field grow"><input id="maxSize" inputmode="decimal" placeholder="最大" aria-label="最大值"></label><select id="units" aria-label="单位"><option>MiB</option><option>GiB</option></select></div>
+<p id="rangeHint">1 GiB = 1024 MiB</p><div class="line"><button id="noLimit">不限</button><button id="cancelRange">取消</button><button id="applyRange" class="dark grow">应用</button></div></dialog>
+<dialog id="library"><h3>常用排除词库</h3><small>仅保存在当前浏览器，空格、逗号或换行分隔。</small>
+<textarea id="wordList" aria-label="常用排除词" placeholder="预告 花絮 样片" style="display:block;margin:12px 0;font:inherit;padding:12px;width:100%;min-height:100px;color:inherit;background:#8882;border:1px solid #8886;border-radius:14px"></textarea>
+<label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="autoWords">解析新分享时自动应用</label>
+<div class="line"><button id="appendWords" class="plain">加入当前词</button><button id="emptyWords" class="plain">清空</button></div>
+<div class="line"><button id="cancelWords">取消</button><button id="saveWords">保存</button><button id="useWords" class="dark grow">保存并应用</button></div></dialog>
+<dialog id="ask" aria-labelledby="askTitle"><form method="dialog"><h3 id="askTitle"></h3><p id="askText"></p><label id="askField" class="field"><input id="askInput" autocomplete="off" aria-label="名称"></label><div class="line"><button type="button" id="askCancel">取消</button><button class="dark" value="ok" id="askOk">确定</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id),show=(id,b)=>$(id).hidden=!b,txt=(id,t)=>$(id).textContent=t
 function selectStyle(name){
- const names={aurora:'极光玻璃',clay:'黏土拟物',paper:'晨雾白',ocean:'深海薄荷',dusk:'暮光琥珀'}
+ const names={"aurora": "极光玻璃", "clay": "黏土拟物", "riso": "孔版印刷", "finance": "暗夜金融", "dispatch": "极简调度台", "kangaroo": "袋鼠设计", "pond": "闲鱼鱼塘"}
  if(!Object.hasOwn(names,name))name='aurora'
- const pastel=['clay','paper'].includes(name)
+ const pastel=name==='clay'
+ document.documentElement.classList.toggle('atlas',!pastel&&name!=='aurora')
  document.documentElement.dataset.theme=name
  $('pastel').media=pastel?'all':'not all'
- document.querySelector('meta[name="theme-color"]').content=pastel?'#ffebed':'#181b25'
+ document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue('--base').trim()||(pastel?'#ffebed':'#181b25')
  txt('theme',names[name])
  for(let k of Object.keys(names)){
   $(k+'Btn').setAttribute('aria-pressed',String(k===name))
@@ -300,8 +365,21 @@ function toast(msg){txt('toast',msg);show('toast',true);clearTimeout(timer);time
 async function api(op,data={}){
  if(!key||disconnected)throw Error('此浏览器尚未配对，请用扫码时的浏览器打开，或重新扫码')
  const sent=key
- let res=await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({op,ver,...data,sync:syncRecords})})
- let v=await res.json()
+ let res,v
+ const payload=JSON.stringify({op,ver,...data,sync:syncRecords})
+ const attempts=['page','scan'].includes(op)?3:1
+ for(let n=0;n<attempts;n++){
+  if(disconnected||sent!==key)throw Error('配对已更改')
+  try{
+   res=await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+sent,'Content-Type':'application/json'},body:payload})
+   if(res.status>=500)throw Error()
+   v=await res.json()
+   break
+  }catch(e){
+   if(n+1>=attempts)throw Error(attempts>1?'搜索连接中断，请检查 Tailscale 后点击重试':'连接中断，请检查电脑端和 Tailscale 状态')
+   await new Promise(done=>setTimeout(done,450*(n+1)))
+  }
+ }
  if(disconnected||sent!==key)throw Error('配对已更改')
  if(res.status===401){
   if(localStorage.pair&&localStorage.pair!==sent){key=localStorage.pair;return api(op,data)}
@@ -313,6 +391,14 @@ async function api(op,data={}){
 }
 window.onunhandledrejection=e=>toast(e.reason.message)
 function stats(){
+ show('metrics',result)
+ if(result&&state.metrics){
+  const s=state.metrics,n=s.ok+s.failed,h=state.lifetime
+  txt('rate','本批成功率 '+(n?(100*s.ok/n).toFixed(1)+'%':'—')+' · 新增 '+size(s.bytes))
+  txt('counts','成功 '+s.ok+' · 失败 '+s.failed+' · 跳过 '+s.skip+' · 未处理 '+s.pending)
+  txt('volumes',(syncRecords?'累计':'本次运行累计')+'成功 '+h.ok+' 个文件 · '+size(h.bytes)+'。成功率仅计成功与失败。')
+ }
+
  show('send',!result||state.task)
  txt('count',state.task?state.summary:result?(state.retry?'有待重试项目':records.length?'本次结果 · '+records.length+' 项':'暂无转存结果'):'已选 '+selected.size+' 项')
  txt('progress',state.task||result?state.message||'本次运行的转存结果':'仅尝试 GCID 秒传，不下载原文件')
@@ -332,20 +418,52 @@ function tab(b){
  result=b;limit=100;show('form',!b);show('tools',!b);show('actions',b)
  $('browse').classList.toggle('on',!b);$('results').classList.toggle('on',b);render()
 }
+let bounds=null,rangeInput=['','',0]
+const anyMode=()=>$('matchMode').selectedIndex===1
+const filterKey=()=>JSON.stringify([norm($('q').value),norm($('exclude').value),path,$('kind').value,anyMode(),bounds,$('sort').selectedIndex])
+function resetSize(){rangeInput=['','',0];bounds=null;txt('rangeBtn','文件大小')}
+$('rangeBtn').onclick=()=>{
+ $('minSize').value=rangeInput[0];$('maxSize').value=rangeInput[1];$('units').selectedIndex=rangeInput[2]
+ txt('rangeHint','1 GiB = 1024 MiB');$('ranges').showModal()
+}
+function refilter(){path='/';$('q').oninput()}
+$('noLimit').onclick=()=>{resetSize();$('ranges').close();refilter()}
+$('cancelRange').onclick=()=>$('ranges').close()
+$('applyRange').onclick=()=>{
+ const a=$('minSize').value.trim(),b=$('maxSize').value.trim(),u=$('units').selectedIndex,k=u?1073741824:1048576
+ if(!a&&!b)return $('noLimit').click()
+ if([a,b].some(s=>s&&!/^(?:[0-9]{1,9}(?:[.][0-9]{0,6})?|[.][0-9]{1,6})$/.test(s)||Number(s)*k>Number.MAX_SAFE_INTEGER))return txt('rangeHint','请填写有效的非负数字，最多 6 位小数')
+ const lo=Math.ceil(Number(a)*k),hi=b?Math.floor(Number(b)*k):null
+ if(hi!==null&&hi<lo)return txt('rangeHint','最大值不能小于最小值')
+ bounds=[lo,hi];rangeInput=[a,b,u];txt('rangeBtn','大小 · 已筛选');$('ranges').close();refilter()
+}
+$('matchMode').onchange=()=>{$('q').placeholder=anyMode()?'名称包含任意关键词':'名称需包含全部关键词';refilter()}
+const uniqueWords=v=>[...new Set(norm(v).split(/[\s,，]+/).filter(Boolean))].join(' ')
+$('wordsBtn').onclick=()=>{$('wordList').value=localStorage.filterWords||'';$('autoWords').checked=localStorage.autoWords==='1';$('library').showModal()}
+$('appendWords').onclick=()=>$('wordList').value=uniqueWords($('wordList').value+' '+$('exclude').value)
+$('emptyWords').onclick=()=>$('wordList').value=''
+$('cancelWords').onclick=()=>$('library').close()
+function saveWords(apply){
+ localStorage.filterWords=uniqueWords($('wordList').value);localStorage.autoWords=$('autoWords').checked?'1':'0'
+ $('library').close()
+ if(apply){$('exclude').value=localStorage.filterWords;refilter()}
+}
+$('saveWords').onclick=()=>saveWords(false)
+$('useWords').onclick=()=>saveWords(true)
 const norm=s=>s.normalize('NFKC').toLowerCase().trim()
 function size(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB'}
 function render(){
- let q=norm($('q').value)
+ let q=bounds||norm($('q').value)||(path==='/'&&norm($('exclude').value))
  show('outcome',result)
  const group=t=>['已校验','目录已就绪'].includes(t)?'成功':['重复已跳过','已存在'].includes(t)?'跳过':'失败'
  visible=result?records.filter(x=>!$('outcome').selectedIndex||group(x[0])===$('outcome').value).reverse():items.slice()
- if(!result&&$('sort').selectedIndex){
+ if(!result&&matchTotal===null&&$('sort').selectedIndex){
   let k=$('sort').selectedIndex,cmp=new Intl.Collator('zh',{numeric:true})
   visible.sort((a,b)=>Number(b[2])-Number(a[2])||([2,4].includes(k)?-1:1)*((k===5?cmp.compare(a[1].split('.').pop(),b[1].split('.').pop()):k>2?a[3]-b[3]:0)||cmp.compare(a[1],b[1])))
  }
  if(result&&$('outcome').selectedIndex)txt('qty',visible.length+' 项')
- txt('here',q||$('kind').selectedIndex?'匹配 '+visible.length+' 项':path==='/'?'全部文件':path.split('/').pop())
- show('back',!!q||!!$('kind').selectedIndex||path!=='/');show('more',visible.length>limit);show('empty',!visible.length)
+ txt('here',q||$('kind').selectedIndex?'匹配 '+(matchTotal??visible.length)+' 项':path==='/'?'全部文件':path.split('/').pop())
+ show('back',!!q||!!$('kind').selectedIndex||path!=='/');show('more',visible.length>limit||(!result&&matchTotal>items.length));show('empty',!visible.length)
  txt('hint',result?'暂无转存结果':reading?'正在搜索…':q||$('kind').selectedIndex?'没有匹配的项目':ver?'空文件夹':'解析分享链接后，在这里勾选文件')
  let list=$('list');list.replaceChildren()
  for(let [id,name,folder,n,parent] of visible.slice(0,limit)){
@@ -364,22 +482,33 @@ function render(){
  }
  stats()
 }
-let pending,cursor=0,scope='',nextPage
+let pending,cursor=0,scope='',nextPage,matchTotal=null
+function searchParams(){return {q:norm($('q').value),exclude:norm($('exclude').value),path,bounds,anyWord:anyMode(),kind:$('kind').value,paged:true,sort:$('sort').selectedIndex}}
+function pageError(e){txt('note',e.message);show('retrySearch',true)}
+$('retrySearch').onclick=()=>{show('retrySearch',false);page().catch(pageError)}
 function page(){
- if(pending)return pending.then(page)
+ if(pending)return pending.then(page,page)
+ show('retrySearch',false)
  clearTimeout(nextPage)
  pending=(async()=>{
-  let v,q=norm($('q').value),filter=JSON.stringify([q,path,$('kind').value])
-  if(scope!==filter){scope=filter;items=[];cursor=0;render()}
+  let v,q=norm($('q').value),exclude=norm($('exclude').value),filter=filterKey()
+  if(scope!==filter){scope=filter;items=[];cursor=0;matchTotal=null;render()}
   do{
-   v=await api('page',{start:cursor,q,path,kind:$('kind').value})
-   if(scope!==filter||filter!==JSON.stringify([norm($('q').value),path,$('kind').value]))return
-   if(ver!==v.ver){items=[];selected.clear();path='/';ver=v.ver;$('q').value='';q='';$('kind').selectedIndex=0;filter=scope=JSON.stringify([q,path,$('kind').value])}
+   v=await api('page',{start:cursor,...searchParams(),fromScan:reading&&matchTotal===null})
+   if(scope!==filter||filter!==filterKey())return
+   if(ver!==v.ver){
+    items=[];matchTotal=null;limit=100;selected.clear();path='/';ver=v.ver;$('q').value='';q='';resetSize()
+    $('exclude').value=localStorage.autoWords==='1'?(localStorage.filterWords||''):''
+    exclude=norm($('exclude').value);$('kind').selectedIndex=0;filter=scope=filterKey()
+    if(exclude&&ver){cursor=0;if(!v.reading)await api('scan');v=await api('page',{start:0,...searchParams()});if(filter!==filterKey())return}
+   }
+   if(v.paged&&matchTotal===null)items=[]
+   matchTotal=v.paged?v.total:null
    cursor=v.cursor
    items.push(...v.rows);reading=v.reading;show('scanProgress',reading);$('scanProgress').value=v.progress||0;txt('note',v.note.replace('搜索完成','预加载完成'))
    if((v.rows.length||!items.length)&&!result)render();else stats()
-  }while(cursor<v.total)
- })().finally(()=>{pending=null;if(reading&&key)nextPage=setTimeout(()=>page().catch(()=>{}),350)})
+  }while(!v.paged&&cursor<v.total)
+ })().finally(()=>{pending=null;if(reading&&key)nextPage=setTimeout(()=>page().catch(pageError),350)})
  return pending
 }
 let revision=0
@@ -403,12 +532,15 @@ $('parse').onclick=async()=>{
 }
 $('url').onkeydown=e=>{if(e.key==='Enter')$('parse').click()}
 let debounce
+$('exclude').oninput=()=>{path='/';$('q').oninput()}
 $('q').oninput=()=>{
- selected.clear();limit=100;items=[];scope='';cursor=0;render();clearTimeout(debounce)
+ selected.clear();limit=100;items=[];scope='';cursor=0;matchTotal=null;render();clearTimeout(debounce)
  if(ver)debounce=setTimeout(async()=>{
-  if((norm($('q').value)||$('kind').selectedIndex)&&!reading)await api('scan')
+  try{
+  if((bounds||norm($('q').value)||norm($('exclude').value)||$('kind').selectedIndex)&&!reading)await api('scan')
   await page()
- },150)
+  }catch(e){pageError(e)}
+ },250)
 }
 $('kind').onchange=()=>{selected.clear();$('q').oninput()}
 $('pause').onclick=async()=>{await api(reading?'abort':'scan');await page()}
@@ -458,17 +590,35 @@ async function favorites(action='list',url='',name=''){
 $('favorites').onclick=()=>favorites()
 $('donefav').onclick=()=>$('books').close()
 $('addfav').onclick=async()=>{let name=await ask('收藏名称','');if(name)favorites('save',$('url').value,name)}
-$('back').onclick=async()=>{clearTimeout(debounce);if($('q').value||$('kind').selectedIndex){$('q').value='';$('kind').selectedIndex=0}else path=path.slice(0,path.lastIndexOf('/'))||'/';limit=100;await page()}
-$('more').onclick=()=>{limit+=100;render()}
-$('all').onclick=()=>{visible.forEach(x=>selected.add(x[0]));render()}
+$('back').onclick=async()=>{clearTimeout(debounce);if(bounds||$('q').value||$('kind').selectedIndex||(path==='/'&&$('exclude').value)){selected.clear();resetSize();$('q').value='';$('exclude').value='';$('kind').selectedIndex=0}else path=path.slice(0,path.lastIndexOf('/'))||'/';limit=100;await page()}
+$('more').onclick=async()=>{
+ $('more').disabled=true
+ try{
+  if(!result&&matchTotal>items.length&&limit>=items.length)await page()
+  limit+=100;render()
+ }catch(e){pageError(e)}finally{$('more').disabled=false}
+}
+$('all').onclick=async()=>{
+ if(matchTotal===null||items.length===matchTotal){visible.forEach(x=>selected.add(x[0]));render();return}
+ const tag=filterKey(),version=ver,total=matchTotal,ids=new Set(selected)
+ $('all').disabled=true
+ try{
+  for(let start=0;start<total;start+=1500){
+   const v=await api('page',{start,...searchParams(),idsOnly:true})
+   if(ver!==version||tag!==filterKey()||version!==v.ver||v.total!==total||!v.ids)return toast('结果有变化，请重新全选')
+   v.ids.forEach(id=>ids.add(id))
+  }
+  selected=ids;render()
+ }catch(e){toast(e.message)}finally{$('all').disabled=false}
+}
 $('none').onclick=()=>{selected.clear();render()}
 $('browse').onclick=()=>tab(false);$('results').onclick=()=>tab(true)
 $('send').onclick=async()=>{
  if(state.task){let batch=state.batch;if(await ask('停止当前转存任务？'))await api('stop',{batch});return}
 
- if(!await ask('转存已选的 '+selected.size+' 项？整夹保存到 /稍后看/'+($('custom').value.trim()||'原文件夹名')+'，单个文件保存到 '+($('custom').value.trim()?'/稍后看/'+$('custom').value.trim():$('path').value)+'。整夹包含全部子项。'))return
+ if(!await ask('转存已选的 '+selected.size+' 项？整夹保存到 /稍后看/'+($('custom').value.trim()||'原文件夹名')+'，单个文件保存到 '+($('custom').value.trim()?'/稍后看/'+$('custom').value.trim():$('path').value) +($('exclude').value.trim()?'。整夹将跳过排除项。':'。整夹包含全部子项。')))return
  loading=true;stats()
- try{await api('send',{cross:$('cross').checked,ids:[...selected],custom:$('custom').value,path:$('path').value});selected.clear();await refresh();tab(true)}finally{loading=false;stats()}
+ try{await api('send',{cross:$('cross').checked,ids:[...selected],exclude:$('exclude').value,custom:$('custom').value,path:$('path').value});selected.clear();await refresh();tab(true)}finally{loading=false;stats()}
 }
 $('retry').onclick=async()=>{
  let batch=state.batch,changes={}
@@ -495,11 +645,11 @@ async function dirs(p){
 $('pick').onclick=()=>dirs('/稍后看');$('up').onclick=()=>dirs(dir==='/稍后看'?dir:dir.slice(0,dir.lastIndexOf('/')))
 $('cancel').onclick=()=>$('picker').close();$('choose').onclick=()=>{$('path').value=dir;$('custom').value='';$('picker').close()}
 $('sort').selectedIndex=Number(localStorage.sortMode||0)
-$('sort').onchange=()=>{localStorage.sortMode=$('sort').selectedIndex;render()}
+$('sort').onchange=()=>{localStorage.sortMode=$('sort').selectedIndex;if(matchTotal!==null){limit=100;page().catch(pageError)}else render()}
 $('outcome').onchange=render
 $('enqueue').onclick=async()=>{
  if(!selected.size)return toast('请先选择项目')
- await api('enqueue',{ids:[...selected],custom:$('custom').value,path:$('path').value,cross:$('cross').checked})
+ await api('enqueue',{ids:[...selected],exclude:$('exclude').value,custom:$('custom').value,path:$('path').value,cross:$('cross').checked})
  selected.clear();render();toast('已加入，打开任务队列开始')
 }
 async function jobs(action='list',id='',changes){

@@ -38,3 +38,8 @@
 !/docs/clay.png
 !/search_index.py
 !/index_test.py
+!/skins.py
+!/filter_test.py
+!/tools_test.py
+!/block_test.py
+!/test_pin_local.py

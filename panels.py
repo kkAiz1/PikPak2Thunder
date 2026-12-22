@@ -1,3 +1,4 @@
+import skins
 from PyQt6.QtCore import *
 from PyQt6.QtWidgets import *
 from PyQt6.QtGui import *
@@ -11,8 +12,8 @@ def soft_shadow(w,shade='#58bd7694',blur=17,offset=5):
  w.setGraphicsEffect(effect)
 
 def clay(p,r,colors,radius=24):
- if QApplication.instance().property('look')=='paper':
-  plate(p,r,radius,QColor('#407d87' if colors[0]=='#ffabc3' else '#e1eef3' if colors[0]=='#fff3f8' else '#fafcfd'),QColor('#c1d4de'));return
+ if skins.current():
+  skins.surface(p,r,'selected' if colors[0]=='#fff3f8' else 'field' if colors[0]=='#eee4ff' else 'card');return
  p.setRenderHint(QPainter.RenderHint.Antialiasing)
  p.setPen(Qt.PenStyle.NoPen)
  g=QLinearGradient(r.topLeft(),r.bottomRight())
@@ -38,18 +39,21 @@ def plate(p,rect,radius,fill,rim=None):
 class Selection(QWidget):
  def paintEvent(self,e):
   p=QPainter(self)
-  if light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#fff3f8','#ffd4e6','#ffc2db'),19)
+  if skins.current():skins.surface(p,self.rect(),"selected")
+  elif light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#fff3f8','#ffd4e6','#ffc2db'),19)
   else:plate(p,self.rect(),15,QColor(255,255,255,34))
   p.end()
 
 class Field(QLineEdit):
  def paintEvent(self,e):
   p=QPainter(self)
-  if light():
+  if skins.current():skins.surface(p,self.rect(),"field",focus=self.hasFocus())
+  elif light():
    g=QLinearGradient(0,0,0,self.height())
    for y,c in [(0,'#eab6cb'),(.15,'#fce2e3'),(.55,'#fff4ef'),(1,'#fffaf9')]:g.setColorAt(y,QColor(c))
    plate(p,self.rect(),20,g,QColor('#eb719c' if self.hasFocus() else '#fffcfa'))
   else:plate(p,self.rect(),15,QColor(255,255,255,27 if self.hasFocus() else 18),QColor('#aea8f9') if self.hasFocus() else QColor(255,255,255,42));p.end()
+  if p.isActive():p.end()
   super().paintEvent(e)
 
 class Frame:
@@ -64,7 +68,7 @@ class Frame:
   self.x=QPushButton('×',self);self.x.setAccessibleName('关闭');self.x.setFixedSize(30,30)
   self.x.setAutoDefault(False);self.x.setCursor(Qt.CursorShape.PointingHandCursor)
   self.x.setStyleSheet('QPushButton{font-size:22px;font-weight:400;min-height:0;padding:0;border:0;border-radius:15px;background:rgba(255,255,255,21)}QPushButton:hover{background:rgba(255,255,255,48)}')
-  if light():self.x.setStyleSheet('font-size:22px;min-height:0;padding:0;border:none;border-radius:15px;background:#ffdae6')
+  if light() and not skins.current():self.x.setStyleSheet('font-size:22px;min-height:0;padding:0;border:none;border-radius:15px;background:#ffdae6')
   self.x.clicked.connect(self.reject)
  def resizeEvent(self,e):
   super().resizeEvent(e)
@@ -81,9 +85,8 @@ class Frame:
    p.setBrush(QColor(0,0,0,10));p.drawRoundedRect(r.adjusted(-n,2-n,n,2+n),22+n,22+n)
   g=QLinearGradient(r.topLeft(),r.bottomRight())
   for t,c in [(0,'#494779'),(.45,'#303244'),(.78,'#292f3b'),(1,'#25464a')]:g.setColorAt(t,QColor(c))
-  if QApplication.instance().property('look') in ('dusk','ocean'):
-   g=QLinearGradient(r.topLeft(),r.bottomRight());g.setColorAt(0,QColor('#81463d' if QApplication.instance().property('look')=='dusk' else '#16596a'));g.setColorAt(1,QColor('#282539'))
-  if light():clay(p,r,('#fff9f9','#fff5ed','#ffe4df'),22)
+  if skins.current():skins.surface(p,r)
+  elif light():clay(p,r,('#fff9f9','#fff5ed','#ffe4df'),22)
   else:plate(p,r,21,g,QColor(255,255,255,68))
   p.end()
 

@@ -1,3 +1,4 @@
+import skins
 from core import *
 from features import Features,THEMES,SORTS,FileItem,category
 from panels import Panel,TextDialog,Files,message,plate,Selection,Field,light,clay,soft_shadow
@@ -41,11 +42,17 @@ class VectorIcon(QIconEngine):
   p.save()
   if mode==QIcon.Mode.Disabled:p.setOpacity(.8)
   p.setRenderHint(QPainter.RenderHint.Antialiasing)
-  if light():
+  if skins.current():
+   if getattr(self,'look',None)!=skins.key():
+    self.look=skins.key();c=skins.current();text=bytes(self.data).decode()
+    for a,b in [('#1c2031',c.on),('#c1b8ff',c.focus),('#a5dbf4',c.sub),('#f0efff',c.ink),('#d8dae6',c.sub),('#e1e3ff',c.ink)]:text=text.replace(a,b)
+    self.custom=QSvgRenderer(QByteArray(text.encode()))
+   self.custom.render(p,QRectF(rect))
+  elif light():
    if not hasattr(self,'pastel'):
     content=bytes(self.data).decode()
     for c in ['#f0efff','#e1e3ff','#1c2031','#d8dae6','#c1b8ff','#a5dbf4']:
-     content=content.replace(c,{'#1c2031':'#ffffff','#c1b8ff':'#d45e8b','#a5dbf4':'#9470c7'}.get(c,'#734968'))
+     content=content.replace(c,{'#1c2031':'#612338','#c1b8ff':'#d45e8b','#a5dbf4':'#9470c7'}.get(c,'#734968'))
     self.pastel=QSvgRenderer(QByteArray(content.encode()))
    self.pastel.render(p,QRectF(rect))
   else:self.svg.render(p,QRectF(rect))
@@ -158,8 +165,11 @@ class PressButton(QPushButton):
    fill=QColor(255,255,255,18 if active else 0)
   else:fill=QColor(255,255,255,48 if active else 27)
   if mode not in ('round','rail','flat','win','blue') and not keyboard:rim=QColor(255,255,255,42)
-  if light() and mode not in ('rail','win','flat'):
-   colors={'blue':('#ffabc3','#ff83ab','#f56796'),'round':('#e5d8ff','#cbb6ff','#b396ef')}.get(mode,('#ffffff','#fffaf6','#ffe8e4'))
+  if skins.current():
+   if mode not in ('rail','win','flat'):skins.surface(p,self.rect(),'main' if mode=='blue' and self.isEnabled() else 'field',mode=='round',active,keyboard)
+   elif active or keyboard:plate(p,self.rect(),13,QColor(128,128,128,32),QColor(skins.current().focus) if keyboard else None)
+  elif light() and mode not in ('rail','win','flat'):
+   colors={'blue':('#ffc3ce','#ffacbe','#fb8ea8'),'round':('#e2eaff','#c5d4fc','#9cafe7')}.get(mode,('#ffffff','#fffaf6','#ffe8e4'))
    if not self.isEnabled():colors=('#f7e6ed','#efdde8','#ead3df')
    if self.isDown():colors=colors[::-1]
    clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),colors,self.height()/2-1)
@@ -168,14 +178,15 @@ class PressButton(QPushButton):
   if mode=='rail':
    self.icon().paint(p,QRect(14,(self.height()-20)//2,20,20))
    p.setPen(QColor('#ffffff' if self.isChecked() else '#e1e3f4' if self.isEnabled() else '#a8aabc'))
-   if light():p.setPen(QColor('#94375c' if self.isChecked() else '#643f5c'))
+   if skins.current():p.setPen(QColor(skins.current().ink))
+   elif light():p.setPen(QColor('#94375c' if self.isChecked() else '#643f5c'))
    p.drawText(self.rect().adjusted(45,0,-3,0),Qt.AlignmentFlag.AlignVCenter,self.text().strip())
   elif self.text() and not self.icon().isNull():
    gap=9;sz=self.iconSize()
    tw=self.fontMetrics().horizontalAdvance(self.text())
    left=max(2,(self.width()-tw-sz.width()-gap)//2)
    self.icon().paint(p,QRect(left,(self.height()-sz.height())//2,sz.width(),sz.height()),Qt.AlignmentFlag.AlignCenter,QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
-   p.setPen(opt.palette.color(QPalette.ColorRole.ButtonText))
+   p.setPen(QColor(skins.tint(opt.palette.color(QPalette.ColorRole.ButtonText),'sub' if not self.isEnabled() else 'on' if mode=='blue' else 'ink')))
    p.drawText(self.rect().adjusted(left+sz.width()+gap,0,-2,0),Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignLeft,self.text())
   else:p.drawControl(QStyle.ControlElement.CE_PushButtonLabel,opt)
   p.end()
@@ -193,6 +204,7 @@ class Glass(QWidget):
  def paintEvent(self,event):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
   r=QRectF(self.rect()).adjusted(2,1,-2,-5)
+  if skins.current():skins.surface(p,r);p.end();return
   if light():
    clay(p,r,('#fffdfc','#fff5ee','#ffe7dc'),24);p.end();return
   p.setPen(Qt.PenStyle.NoPen)
@@ -256,7 +268,7 @@ QWidget,QLabel{color:#5a3851}
 QDialog,QMenu,QToolTip{background:#fff4ed;color:#59354e}
 QMenu::item:selected{background:#ffdae6}
 QPushButton,QPushButton#account,QPushButton#flat,QPushButton#win,QPushButton#round{color:#794363}
-QPushButton#blue{color:white;background:#ed658e}
+QPushButton#blue{color:#612338;background:#ffadbb}
 QPushButton#blue:disabled,QPushButton:disabled{color:#997487}
 QDialog QPushButton{background:#ffdeed}
 QDialog QPushButton#blue{background:#df5481}
@@ -286,7 +298,7 @@ class SearchField(Field):
   self.resetButton=QToolButton(self)
   self.resetButton.setIcon(icon('close'))
   self.resetButton.setFixedSize(22,22)
-  self.resetButton.setToolTip('清空搜索，返回分享目录')
+  self.resetButton.setToolTip('清空此输入框')
   self.resetButton.setCursor(Qt.CursorShape.PointingHandCursor)
   self.resetButton.setStyleSheet('QToolButton{border:0;background:transparent;border-radius:10px}QToolButton:hover{background:#5d6078}')
   self.resetButton.hide()
@@ -300,7 +312,9 @@ class SearchField(Field):
   painter=QPainter(self)
   painter.setRenderHint(QPainter.RenderHint.Antialiasing)
   painter.translate(17.0,self.height()/2.0)
-  painter.setPen(QPen(QColor('#986186' if light() else '#d6dcf0'),1.55,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+  painter.setPen(QPen(QColor(skins.tint('#986186','ink') if light() else '#d6dcf0'),1.55,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+  if self.objectName()=='exclude':
+   painter.drawEllipse(QPointF(0,0),6,6);painter.drawLine(QPointF(-3,0),QPointF(3,0));painter.end();return
   painter.drawEllipse(QPointF(-1.7,-1.7),5.0,5.0)
   painter.drawLine(QPointF(1.84,1.84),QPointF(6.7,6.7))
   painter.end()
@@ -404,14 +418,14 @@ class ChoiceRows(QStyledItemDelegate):
  def paint(self,p,option,index):
   p.save();p.setRenderHint(QPainter.RenderHint.Antialiasing)
   r=option.rect;theme=QApplication.instance().property('look')
-  accent=QColor({'clay':'#ae3365','paper':'#226c76','ocean':'#83efe3','dusk':'#ffc599'}.get(theme,'#cec5ff'))
+  accent=QColor(skins.tint('#ae3365' if light() else '#cec5ff','focus'))
   checked=index.row()==self.parent().property('chosen')
   hot=bool(option.state & (QStyle.StateFlag.State_MouseOver|QStyle.StateFlag.State_Selected))
   if checked or hot:
    fill=QColor(accent if light() or checked else QColor('white'))
    fill.setAlpha((36 if hot else 24) if light() else (52 if checked else 25))
    plate(p,r,11,fill)
-  ink=QColor('#304b53' if theme=='paper' else '#603c53' if light() else '#f6f6ff')
+  ink=QColor(skins.current().ink if skins.current() else '#603c53' if light() else '#f6f6ff')
   p.setPen(accent if checked else ink)
   font=QFont(option.font);font.setPixelSize(14);font.setWeight(QFont.Weight.DemiBold if checked else QFont.Weight.Normal);p.setFont(font)
   area=r.adjusted(13,0,-34,0)
@@ -470,10 +484,11 @@ class FilterMenu(QComboBox):
   else:super().hidePopup()
  def paintEvent(self,e):
   p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-  if light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#eee4ff','#ddcbff','#c8aff4'),17)
+  if skins.current():skins.surface(p,self.rect(),'field',focus=self.hasFocus())
+  elif light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#f0f3ff','#d4defe','#b6c6f1'),17)
   else:plate(p,self.rect(),17,QColor(255,255,255,40 if self.underMouse() else 22),QColor(255,255,255,42));p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(Qt.PenStyle.NoPen)
-  p.setPen(QColor('#5e3c72' if light() else '#f3f3ff'));p.drawText(self.rect().adjusted(14,0,-22,0),Qt.AlignmentFlag.AlignVCenter,self.fontMetrics().elidedText(self.currentText(),Qt.TextElideMode.ElideRight,75))
-  p.setPen(QPen(QColor('#674566' if light() else '#e5e8f9'),1.7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+  p.setPen(QColor(skins.tint('#5e3c72','ink') if light() else '#f3f3ff'));p.drawText(self.rect().adjusted(14,0,-22,0),Qt.AlignmentFlag.AlignVCenter,self.fontMetrics().elidedText(self.currentText(),Qt.TextElideMode.ElideRight,75))
+  p.setPen(QPen(QColor(skins.tint('#674566','ink') if light() else '#e5e8f9'),1.7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
   if self.popupWindow:p.translate(0,36);p.scale(1,-1)
   p.drawPolyline(QPolygonF([QPointF(90,16),QPointF(95,21),QPointF(100,16)]));p.end()
 
@@ -489,21 +504,24 @@ class ThemeChoice(QPushButton):
   w=self.width();y=self.height()/2;active=self.isChecked()
   hot=self.underMouse() or self.isDown()
   keyboard=self.hasFocus() and self.testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange)
-  accent=QColor('#cb467d' if light() else '#a99aff')
+  accent=QColor(skins.tint('#cb467d','focus') if light() else '#a99aff')
   if self.trigger:
-   if light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#fff','#fff9f3','#ffe6e3'),19)
+   if skins.current():skins.surface(p,self.rect(),'field')
+   elif light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#fff','#fff9f3','#ffe6e3'),19)
    else:plate(p,self.rect(),20,QColor(255,255,255,43 if hot else 24),QColor(255,255,255,42))
   elif active or hot:
-   plate(p,self.rect(),13,QColor(241,110,161,49 if active else 21) if light() else QColor(166,159,255,50 if active else 21))
+   if skins.current():skins.surface(p,self.rect(),"selected")
+   else:plate(p,self.rect(),13,QColor(241,110,161,49 if active else 21) if light() else QColor(166,159,255,50 if active else 21))
   if keyboard:plate(p,self.rect(),19 if self.trigger else 13,QColor(0,0,0,0),accent)
   x=24 if self.trigger else 22
   g=QLinearGradient(x-9,y-10,x+10,y+10)
   colors=('#ffdbd1','#ff80a8','#b895fc') if self.key=='clay' else ('#9787ff','#413d77','#3fe7bb')
-  colors={'ocean':('#5af2ce','#0d6279','#399bc9'),'dusk':('#ffc57a','#913e40','#542850'),'paper':('#fff','#cad8e2','#88b4b2')}.get(self.key,colors)
+  if self.key in skins.skins:
+   sw=skins.skins[self.key];colors=(sw.main,sw.accent,sw.selected)
   for t,c in zip((0,.48,1),colors):g.setColorAt(t,QColor(c))
   p.setBrush(g);p.setPen(QPen(QColor(255,255,255,126),.9))
   p.drawEllipse(QPointF(x,y),10.5,10.5)
-  p.setPen(QColor('#663d56' if light() else '#f5f5ff'))
+  p.setPen(QColor(skins.tint('#663d56','ink') if light() else '#f5f5ff'))
   f=self.font();f.setPixelSize(15);f.setWeight(QFont.Weight.DemiBold if active else QFont.Weight.Normal);p.setFont(f)
   p.drawText(QRectF(x+20,0,w-x-52,2*y),Qt.AlignmentFlag.AlignVCenter,self.text())
   if self.trigger:
@@ -532,7 +550,7 @@ class ThemePicker(QFrame):
   b=self.host.themeButton
   pos=b.mapToGlobal(QPoint(-7,-self.height()))
   bounds=b.screen().availableGeometry()
-  if pos.y()<bounds.top():pos.setY(b.mapToGlobal(QPoint(0,b.height())).y())
+  pos.setY(max(bounds.top(),min(pos.y(),bounds.bottom()-self.height()+1)))
   pos.setX(max(bounds.left(),min(pos.x(),bounds.right()-self.width()+1)))
   self.move(pos);b.setProperty('expanded',True);b.update();self.show()
   next(o for o in self.options if o.isChecked()).setFocus(Qt.FocusReason.PopupFocusReason)
@@ -557,7 +575,8 @@ class ThemePicker(QFrame):
   p.setPen(Qt.PenStyle.NoPen)
   for i in range(6):
    p.setBrush(QColor(132,53,90,7) if light() else QColor(0,0,0,11));p.drawRoundedRect(r.adjusted(-i,-i+1,i,i+1),19+i,19+i)
-  if light():clay(p,r,('#fffdfb','#fff5ef','#ffe5dc'),19)
+  if skins.current():skins.surface(p,r)
+  elif light():clay(p,r,('#fffdfb','#fff5ef','#ffe5dc'),19)
   else:
    g=QLinearGradient(r.topLeft(),r.bottomRight())
    for t,c in [(0,'#444466'),(.58,'#303344'),(1,'#293d42')]:g.setColorAt(t,QColor(c))
@@ -635,15 +654,36 @@ class Main(Features,QWidget):
   self.types.setToolTip('筛选整个分享。重复副本为相同 GCID 和大小的第二份及之后的文件')
   self.kind=KINDS[0];self.types.currentIndexChanged.connect(self.filter);row.addWidget(self.types)
   self.sorter=FilterMenu();self.sorter.setFixedSize(116,36);self.sorter.addItems(SORTS);self.sorter.setFixedWidth(116);self.sorter.setToolTip('文件排序，文件夹优先');row.addWidget(self.sorter)
+  self.modeBox=FilterMenu();self.modeBox.setFixedSize(116,36);self.modeBox.addItems(['全部匹配','任一匹配']);row.addWidget(self.modeBox)
+  self.modeBox.setToolTip('多个搜索词同时命中，或命中其中任意一个。排除词始终命中任一即排除。')
+  self.bounds=None;self.range_input=('','',0);self.any_word=False;self.last_bounds=None
+  self.sizeBtn=button('文件大小',self.size_dialog,None,'flat');row.addWidget(self.sizeBtn)
   self.outcome=FilterMenu();self.outcome.setFixedSize(116,36);self.outcome.addItems(['全部结果','成功','失败','跳过']);row.addWidget(self.outcome)
-  self.find=SearchField();self.find.setPlaceholderText('全局：词1 词2 -排除词');self.find.setToolTip('空格或逗号分隔，全部匹配。例：旅行 海边 -预告 -花絮。选中整夹仍包含全部子项。')
-  self.find.setMinimumWidth(125);self.find.setMaximumWidth(228);self.find.setStyleSheet('min-height:36px;border-radius:18px;font-size:14px;padding-left:32px;padding-right:29px;')
-  self.find.textChanged.connect(self.filter);row.addWidget(self.find)
+  self.find=SearchField();self.find.setPlaceholderText('名称需包含全部关键词')
+  self.exclude=SearchField();self.exclude.setObjectName('exclude');self.excluded=()
+  self.exclude.setPlaceholderText('文件名或上级目录，任一词匹配')
+  self.exclude.setToolTip('空格或逗号分隔。命中任意一词即排除，整夹转存也会跳过这些文件和子目录。')
+  self.find.setAccessibleName('搜索关键词');self.exclude.setAccessibleName('排除关键词')
+  self.find.setMinimumWidth(125);self.find.setStyleSheet('min-height:36px;border-radius:18px;font-size:14px;padding-left:32px;padding-right:29px;')
+  self.find.textChanged.connect(self.filter)
+  self.exclude.setStyleSheet(self.find.styleSheet());self.exclude.textChanged.connect(self.filter)
   self.all=button('全选',lambda:self.setall(True),None,'flat');self.none=button('清空',lambda:self.setall(False),None,'flat')
   self.erase=button('清空记录',self.clear_results,'trash');self.erase.setToolTip('清除本次列表，保留任务队列，保留网盘文件和已导出的 CSV')
   self.again=button("重试失败及未处理",self.retry_batch)
   self.export=button('导出结果',self.save,'export')
   for b in [self.all,self.none,self.again,self.erase,self.export]:row.addWidget(b)
+  self.searchBar=QWidget();searchRow=box(self.searchBar,gap=9);v.addWidget(self.searchBar)
+  for title,field in [('搜索',self.find),('排除',self.exclude)]:
+   searchRow.addWidget(label(title,'color:#e0e2ed;font-size:14px'));searchRow.addWidget(field,1)
+  self.wordsBtn=button('词库',self.word_dialog,None,'flat');searchRow.addWidget(self.wordsBtn)
+  self.modeBox.currentIndexChanged.connect(self.filter)
+  self.pretty_size=size;self.metrics=dict(ok=0,failed=0,skip=0,pending=0,bytes=0);self.lifetime=dict(ok=0,bytes=0)
+  self.metricsTimer=QTimer(self);self.metricsTimer.setSingleShot(True);self.metricsTimer.timeout.connect(self.update_stats)
+  self.statsBox=QWidget();sr=box(self.statsBox);v.addWidget(self.statsBox);lines=box(vertical=True,gap=4);sr.addLayout(lines,1)
+  self.statsLine=label('','font-size:14px;font-weight:600');self.volumeLine=label('','font-size:13px')
+  lines.addWidget(self.statsLine);lines.addWidget(self.volumeLine)
+  self.statsBox.setToolTip('成功率 = 成功文件 ÷（成功文件 + 失败项）。跳过、未处理和已创建目录不参与计算。累计只统计新校验成功的文件。')
+  sr.addWidget(button('清零累计',self.reset_totals,None,'flat'))
   self.stack=QStackedWidget();v.addWidget(self.stack,1)
   self.fade=QVariantAnimation(self);self.fade.setDuration(240);self.fade.setStartValue(0.2);self.fade.setEndValue(1.)
   self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -676,42 +716,43 @@ class Main(Features,QWidget):
   self.preloadBtn=button('预加载',self.toggle_bg,None,'flat');r.insertWidget(1,self.preloadBtn);self.preloadBtn.hide()
   self.setup_search();self.tab(0);self.lock(False)
   self.prefs=QSettings(str(HOME.parent/'appearance.ini'),QSettings.Format.IniFormat)
+  try:self.lifetime=dict(ok=int(self.prefs.value('verifiedCount',0)),bytes=int(self.prefs.value('verifiedBytes',0)))
+  except (ValueError,TypeError):pass
+  self.update_stats()
   self.setup_features()
   self.set_theme(self.prefs.value('theme','aurora'),False)
  def choose_theme(self):
   self.picker=ThemePicker(self);self.picker.showPicker()
  def set_theme(self,key,save=True):
-  self.theme=key if key in THEMES else 'aurora';pastel=self.theme in ('clay','paper')
+  self.theme=key if key in THEMES else 'aurora';pastel=self.theme not in ('aurora','finance')
   if save:
    self.prefs.setValue('theme',self.theme);self.prefs.sync()
   a=QApplication.instance()
   self.setUpdatesEnabled(False);a.setProperty('clay',pastel);a.setProperty('look',self.theme)
   css=pastel_style if pastel else style
-  if self.theme=='paper':css=css.replace('#5a3851','#213943').replace('#794363','#315761').replace('#925575','#466673').replace('#fff4ed','#f7fafc').replace('#ffdeed','#ddebef').replace('#efcfd8','#d4dfe6')
-  if self.theme=='ocean':css=css.replace('#6455cd','#146980').replace('#866cff','#21ad9c')
-  if self.theme=='dusk':css=css.replace('#6455cd','#994636').replace('#866cff','#ef805b').replace('#52dbef','#ffdb8a')
+  css+=skins.css()
   dense=self.pref('dense')
   css+='QTreeWidget::item,QListWidget::item{height:'+('29' if dense else '44')+'px} QComboBox{padding:5px;border:1px solid #8986a0;border-radius:10px} QComboBox QAbstractItemView{background:'+('#fff6ef;color:#43304e' if pastel else '#282b40;color:#fff')+'}'
   a.setStyleSheet(css);self.view.verticalHeader().setDefaultSectionSize(30 if dense else 40)
 
   self.setWindowTitle('PikPak2Thunder v'+VERSION+'  ·  '+THEMES[self.theme])
   self.themeButton.key=self.theme;self.themeButton.setText(THEMES[self.theme])
-  self.logoImage.renderer.load(pastel_brand() if pastel else brand_svg())
-  self.art.renderer.load(pastel_art() if pastel else artwork())
-  self.setWindowIcon(QIcon(VectorIcon(pastel_brand() if pastel else brand_svg())))
+  self.logoImage.renderer.load(pastel_brand() if self.theme=='clay' else skins.svg(brand_svg()))
+  self.art.renderer.load(pastel_art() if self.theme=='clay' else skins.svg(artwork()))
+  self.setWindowIcon(QIcon(VectorIcon(pastel_brand() if self.theme=='clay' else skins.svg(brand_svg()))))
   for widget in self.findChildren(QLabel):
    if 'color:' in widget.styleSheet():
     if not hasattr(widget,'originalStyle'):widget.originalStyle=widget.styleSheet()
-    widget.setStyleSheet(re.sub(r'color:#[0-9a-fA-F]{6}','color:#80516d',widget.originalStyle) if pastel else widget.originalStyle)
+    widget.setStyleSheet(re.sub(r'color:#[0-9a-fA-F]{6}','color:'+skins.tint('#80516d','sub'),widget.originalStyle) if pastel or skins.current() else widget.originalStyle)
   for widget in self.findChildren(Glass)+[self.pill,self.types]+[b for b in self.findChildren(PressButton) if b.objectName() in ('blue','account','round','')]:
    if self.theme=='clay':soft_shadow(widget,'#45b46485',15,4)
    else:widget.setGraphicsEffect(None)
   self.types.setStyleSheet('QComboBox{font-size:14px} QComboBox QAbstractItemView{background:#fff7f6;color:#64385a;padding:4px;selection-background-color:#ffdae6}' if pastel else 'QComboBox{font-size:14px} QComboBox QAbstractItemView{background:#2c2e41;color:#fff;padding:4px;selection-background-color:#544e87}')
-  self.outcome.setStyleSheet(self.types.styleSheet());self.sorter.setStyleSheet(self.types.styleSheet())
-  self.view.setStyleSheet('QTableView::item{padding:4px;border-bottom:1px solid '+('#f5dfe5' if pastel else 'rgba(255,255,255,23)')+'}')
+  self.modeBox.setStyleSheet(self.types.styleSheet());self.outcome.setStyleSheet(self.types.styleSheet());self.sorter.setStyleSheet(self.types.styleSheet())
+  self.view.setStyleSheet('QTableView::item{padding:4px;border-bottom:1px solid '+(skins.tint('#f5dfe5','field') if pastel else 'rgba(255,255,255,23)')+'}')
   for i in range(self.log.topLevelItemCount()):self.tint(self.log.topLevelItem(i))
-  for field in (self.find,self.dst,self.custom,self.link):
-   pal=field.palette();pal.setColor(QPalette.ColorRole.PlaceholderText,QColor('#926580' if pastel else '#c3c5d6'));field.setPalette(pal)
+  for field in (self.find,self.exclude,self.dst,self.custom,self.link):
+   pal=field.palette();pal.setColor(QPalette.ColorRole.PlaceholderText,QColor(skins.tint('#926580','sub') if pastel else '#c3c5d6'));field.setPalette(pal)
   self.setUpdatesEnabled(True);self.update()
  def tint(self,item):
   ok=item.text(2) in ('已校验','已存在','重复已跳过','目录已就绪')
@@ -810,7 +851,7 @@ class Main(Features,QWidget):
  def clear_results(self):
   if self.busy or not self.rows:return
   # Clearing the visible log must never remove a saved job.
-  self.work=None;self.batch=uuid.uuid4().hex;self.rows.clear();self.log.clear();self.progress.reset()
+  self.work=None;self.batch=uuid.uuid4().hex;self.rows.clear();self.metrics=dict.fromkeys(self.metrics,0);self.update_stats();self.log.clear();self.progress.reset()
   self.count();self.tab(1);self.status('已清空本次转存记录，云盘文件和已导出的清单不受影响')
  def result_actions(self):
   self.again.setEnabled(bool(not self.busy and self.work and self.work.pending()))
@@ -850,15 +891,14 @@ class Main(Features,QWidget):
   bounds=QRectF(self.rect()).adjusted(.5,.5,-.5,-.5)
   shape=QPainterPath();r=0 if self.isMaximized() else 17;shape.addRoundedRect(bounds,r,r)
   p.setClipPath(shape)
+  if skins.current():skins.background(p,shape,self.width(),self.height());p.end();return
   if light():
    g=QLinearGradient(0,0,self.width()*.65,self.height())
-   for t,c in ([(0,'#edf6fa'),(.6,'#e2edf0'),(1,'#d4e8e9')] if self.theme=='paper' else [(0,'#ffede1'),(.55,'#ffe1ed'),(1,'#ece6ff')]):g.setColorAt(t,QColor(c))
+   for t,c in [(0,'#fff5ed'),(.55,'#fae9de'),(1,'#f2dfd2')]:g.setColorAt(t,QColor(c))
    p.fillPath(shape,g);p.end();return
-  p.fillPath(shape,QColor({'dusk':'#24171c','ocean':'#061d2c'}.get(self.theme,'#171a23')))
+  p.fillPath(shape,QColor('#171a23'))
   for x,y,radius,rgb in [(.17,.04,.55,(118,94,243)),(.93,.88,.49,(21,187,145)),(.53,.48,.37,(54,80,133))]:
    g=QRadialGradient(QPointF(self.width()*x,self.height()*y),self.width()*radius)
-   if self.theme=='ocean':rgb=(28,201,182) if x<.5 else (32,144,240)
-   if self.theme=='dusk':rgb=(232,105,60) if x<.5 else (183,69,136)
    intensity=100 if x!=.53 else 22
    for k,v in [(0,1),(.32,.71),(.65,.21),(1,0)]:g.setColorAt(k,QColor(*rgb,round(v*intensity)))
    p.fillPath(shape,g)
@@ -877,8 +917,8 @@ class Main(Features,QWidget):
    self.fade.stop();self.stack.setGraphicsEffect(QGraphicsOpacityEffect(self.stack));self.fade.start()
   for i,b in enumerate(self.tabs):b.setChecked(i==j)
   if changing and self.isVisible():self.position_pill(True)
-  self.outcome.setVisible(j==1);self.addBtn.setVisible(j==0)
-  for b in [self.sorter,self.types,self.find,self.all,self.none]:b.setVisible(j==0)
+  self.statsBox.setVisible(j==1);self.outcome.setVisible(j==1);self.addBtn.setVisible(j==0)
+  for b in [self.sorter,self.types,self.modeBox,self.sizeBtn,self.searchBar,self.all,self.none]:b.setVisible(j==0)
   self.again.setVisible(j==1);self.erase.setVisible(j==1);self.export.setVisible(j==1);self.result_actions()
   empty=not (self.src if not j else self.log).topLevelItemCount()
   self.stack.setCurrentIndex(3 if j==0 and self.query else (2 if empty else j))
@@ -900,8 +940,9 @@ class Main(Features,QWidget):
   self.addBtn.setEnabled(not b);self.sorter.setEnabled(not b)
   self.types.setEnabled(not b and bool(self.share));self.preloadBtn.setEnabled(not b)
   self.busy=b
-  for w in (self.movebtn,self.managebtn,self.link,self.dst,self.custom,self.parse,self.browse,self.all,self.none,self.export,self.cta,self.src,self.find):w.setEnabled(not b)
-  self.retry.setEnabled(not b);self.view.setEnabled(not b);self.find.setEnabled(not b and bool(self.share));self.all.setEnabled(not b);self.halt.setVisible(b);self.start.setEnabled(not b and bool(self.choices()))
+  for tool in (self.modeBox,self.sizeBtn,self.wordsBtn):tool.setEnabled(not b or self.scanning)
+  for w in (self.movebtn,self.managebtn,self.link,self.dst,self.custom,self.parse,self.browse,self.all,self.none,self.export,self.cta,self.src,self.find,self.exclude):w.setEnabled(not b)
+  self.retry.setEnabled(not b);self.view.setEnabled(not b);self.find.setEnabled(not b and bool(self.share));self.exclude.setEnabled(self.find.isEnabled());self.all.setEnabled(not b);self.halt.setVisible(b);self.start.setEnabled(not b and bool(self.choices()))
   self.account.setEnabled(not b);self.result_actions()
   if not b and self.waitclose:QTimer.singleShot(0,self.close)
  def run(self,fn,done,fail=None):
@@ -931,14 +972,19 @@ class Main(Features,QWidget):
   self.files=self.folders=0;self.stats=(0,0,0)
   self.types.blockSignals(True);self.types.setCurrentIndex(0);self.types.blockSignals(False);self.kind=KINDS[0];self.query=''
   self.indexed=False;self.share=None;self.roots=[];self.indexrows=[];self.hits.reset_items([])
-  self.find.clear();self.src.clear();self.loaded.clear();self.count();self.tab(0);self.status('正在解析分享链接…')
-  persist=self.pref('persistentSearch')
+  for field in (self.find,self.exclude):
+   field.blockSignals(True);field.clear();field.resetButton.hide();field.blockSignals(False)
+  self.excluded=();self.bounds=None;self.last_bounds=None;self.range_input=('','',0);self.sizeBtn.setText('文件大小');self.sizeBtn.setToolTip('')
+  self.src.clear();self.loaded.clear();self.count();self.tab(0);self.status('正在解析分享链接…')
+  persist=self.pref('persistentSearch');rebuild=getattr(self,'rebuild_url',None)==url;self.rebuild_url=None
   def get():
-   s=Share(url,self.stop.is_set);si.configure(s,'desktop',persist);return s,s.root()
+   s=Share(url,self.stop.is_set);si.configure(s,'desktop',persist);s.rebuild=rebuild;return s,s.root()
   def done(pair):
-   self.share,a=pair;self.roots=a;self.types.setEnabled(True);self.find.setEnabled(True);self.net.setText("    "+self.share.mode);self.insert(None,a);self.tab(0)
-   if self.pref("preload",True):self.start_bg()
+   self.share,a=pair;self.roots=a;self.types.setEnabled(True);self.find.setEnabled(True);self.exclude.setEnabled(True);self.net.setText("    "+self.share.mode);self.insert(None,a);self.tab(0)
+   if self.pref("preload",True) or si.pinned(self.share):self.start_bg()
    else:self.preloadBtn.show();self.preloadBtn.setText("开始预加载")
+   library=self.saved_words()
+   if library['auto']:self.exclude.setText(library['text'])
   self.run(get,done)
  def toggle_bg(self):
   if self.preloading:self.bg.set();self.preloadBtn.setText('暂停中')
@@ -1025,7 +1071,7 @@ class Main(Features,QWidget):
  def setup_search(self):
   self.scanning=False;self.after_scan=False;self.indexed=False;self.indexrows=[];self.roots=[];self.query=''
   self.debounce=QTimer(self);self.debounce.setSingleShot(True);self.debounce.setInterval(160);self.debounce.timeout.connect(self.search)
-  self.find.returnPressed.connect(self.search)
+  self.find.returnPressed.connect(self.search);self.exclude.returnPressed.connect(self.search)
   self.hits=Hits(self);self.view=QTableView();self.view.setFont(QApplication.font());self.view.setIconSize(QSize(20,20));self.view.setModel(self.hits)
   self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
   self.view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1051,20 +1097,25 @@ class Main(Features,QWidget):
   hits=[]
   for r in rows:
    f=r[0]
-   if not accepts(f,self.kind):continue
+   if not accepts(f,self.kind) or not si.in_range(f,self.bounds):continue
    if '_search' not in f:f['_search']=norm(f['name'])
    name=f['_search']
-   if si.matches(name,terms):hits.append(r)
+   if si.matches(name,terms,r[1],self.excluded,self.any_word):hits.append(r)
   return hits
  def filter(self,*_):
   self.debounce.stop()
   q=norm(self.find.text())
   kind=self.types.currentText()
-  if kind!=KINDS[0] and not q:q=' '
-  if q==self.query and self.kind==kind:return
-  candidates=self.hits.items if self.kind==kind and self.query and "-" not in q and q.startswith(self.query) else self.indexrows
+  excluded=si.terms(self.exclude.text())
+  any_word=bool(self.modeBox.currentIndex())
+  self.find.setPlaceholderText('名称包含任意关键词' if any_word else '名称需包含全部关键词')
+  if (kind!=KINDS[0] or excluded or self.bounds) and not q:q=' '
+  changed=self.last_bounds!=self.bounds or any_word!=self.any_word
+  self.last_bounds=self.bounds;self.any_word=any_word
+  if not changed and q==self.query and self.kind==kind and excluded==self.excluded:return
+  candidates=self.hits.items if not changed and not self.any_word and self.kind==kind and self.query and self.excluded==excluded and q.startswith(self.query) else self.indexrows
   self.kind=kind
-  self.query=q
+  self.query=q;self.excluded=excluded
   self.hits.reset_items(self.matches(candidates) if q else [])
   if q and self.sorter.currentIndex():self.sort_hits()
   self.tab(0);self.count()
@@ -1074,7 +1125,7 @@ class Main(Features,QWidget):
    return
   self.retry.hide()
   self.scanlabel.setText('正在查找…')
-  self.status('搜索勾选与目录分开，修改关键词会清空搜索勾选')
+  self.status('修改关键词会清空搜索勾选。整夹转存也会跳过排除项。')
   if self.indexed or self.scanning or self.preloading:self.show_progress()
   else:self.debounce.start()
  def show_progress(self):
@@ -1098,14 +1149,14 @@ class Main(Features,QWidget):
    stopped,errors=pair;self.scanning=False;self.indexed=not stopped and not errors
    self.scanlabel.setToolTip('未读取目录：\n'+'\n'.join(errors[:50]) if errors else '')
    self.show_progress();self.count();self.tab(0)
-   self.find.setEnabled(True);self.view.setEnabled(True)
-   self.status(('直接勾选搜索结果即可转存，整夹包含所有子项' if self.indexed else '仅显示已扫描部分，可继续扫描') if self.query else '已返回分享目录')
+   self.find.setEnabled(True);self.exclude.setEnabled(True);self.view.setEnabled(True)
+   self.status(('直接勾选搜索结果即可转存，整夹会跳过排除项' if self.indexed else '仅显示已扫描部分，可继续扫描') if self.query else '已返回分享目录')
    if errors and errors[0].startswith('请求过于频繁'):self.status(errors[0])
    if self.after_scan and not self.waitclose:
     self.after_scan=False;self.begin()
   self.preloadBtn.hide()
   self.run(job,done,lambda:done((True,[])))
-  self.all.setText('全选当前');self.find.setEnabled(True);self.find.setFocus();self.view.setEnabled(True)
+  self.all.setText('全选当前');self.find.setEnabled(True);self.exclude.setEnabled(True);self.view.setEnabled(True)
   self.all.setEnabled(True);self.none.setEnabled(True)
  def setall(self,on):
   if self.query:return self.hits.select(on)
@@ -1194,16 +1245,16 @@ class Main(Features,QWidget):
   ok=button('确定',dlg.accept,'folder','blue');l.addWidget(ok)
   lst.itemDoubleClicked.connect(lambda _:visit(chosen()));visit('/稍后看')
   if dlg.exec():self.dst.setText(chosen());self.custom.clear()
- def begin(self,remote=None,cross=None):
+ def begin(self,remote=None,cross=None,excluded=()):
   remote=isinstance(remote,tuple) and remote
   if not remote and self.scanning and self.query and self.choices():
    self.after_scan=True;self.stop.set()
-   for w in [self.find,self.view,self.start,self.all,self.none]:w.setEnabled(False)
+   for w in [self.modeBox,self.wordsBtn,self.sizeBtn,self.find,self.exclude,self.view,self.start,self.all,self.none]:w.setEnabled(False)
    self.status('正在结束搜索，将转存已选项目…');return
   choices,share,destination,custom=remote or (self.choices(),self.share,self.dst.text(),self.custom.text())
   if not choices or self.busy:return
   try:
-   work=Batch(share,choices,destination,custom);work.cross=self.pref('cross') if cross is None else cross
+   work=Batch(share,choices,destination,custom,excluded if remote else self.excluded);work.cross=self.pref('cross') if cross is None else cross
    self.remember(work,choices,'执行中');self.work=work
   except Problem as e:
    if remote:raise
@@ -1226,18 +1277,19 @@ class Main(Features,QWidget):
   except Exception:self.draining=False;self.status('无法保存断点，已暂停');return
   self.outcome.setCurrentIndex(0)
   self.batch=uuid.uuid4().hex;self.transferring=True
-  self.debounce.stop();self.rows=[];self.log.clear();self.tab(1);self.status('正在读取所选项目…')
+  self.metrics=dict.fromkeys(self.metrics,0);self.update_stats();self.debounce.stop();self.rows=[];self.log.clear();self.tab(1);self.status('正在读取所选项目…')
   offset=0
   def progress(n):
    self.progress.setRange(0,max(1,n));self.progress.setValue(0);self.summary.setText(f'已处理 0 / {n}')
-  def record(path,f,s):
+  def record(path,f,s,replay=False):
+   self.measure(s,f["size"],replay)
    name=f['name'];self.rows.append((s,name,path[3:] or '/',f['size'],f['hash']))
    item=QTreeWidgetItem(self.log,[name,size(f['size']),s]);item.setToolTip(0,path+'/'+name);item.setToolTip(2,s)
    self.tint(item);item.setHidden(self.outcome.currentIndex()>0 and category(s)!=self.outcome.currentText())
    if f.get('_duplicate'):item.setToolTip(2,'已存在于 '+f['_duplicate'])
    self.stack.setCurrentIndex(1) if self.tabs[1].isChecked() else None;self.log.scrollToItem(item);self.progress.setValue(len(self.rows)-offset)
    self.summary.setText(f'已处理 {len(self.rows)-offset} / {self.progress.maximum()}')
-  for previous in work.finished:record(*previous)
+  for previous in work.finished:record(*previous,replay=True)
   offset=len(self.rows)
   def job():
    last=time.monotonic()
@@ -1248,6 +1300,7 @@ class Main(Features,QWidget):
    if hasattr(work,'jid'):work.checkpoint=checkpoint
    return work.run(self.stop.is_set,lambda n:self.invoke.emit(lambda:progress(n)),lambda *args:self.invoke.emit(lambda:record(*args)),Cloud)
   def done(n):
+   self.save_totals();self.update_stats()
    pending=work.pending()
    if hasattr(work,'jid'):
     try:
@@ -1259,6 +1312,7 @@ class Main(Features,QWidget):
    self.status(('含敏感词的目录可点击「改名并重试」  ·  ' if work.rename else '')+'    '.join(f'{k} {v}' for k,v in counts.items()))
    self.result_actions()
   def failed():
+   self.save_totals();self.update_stats()
    self.draining=False
    if hasattr(work,'jid'):self.jobs.sql("UPDATE jobs SET status='已中断' WHERE id=?",work.jid)
   self.run(job,done,failed)
@@ -1287,10 +1341,11 @@ class GlassStyle(QProxyStyle):
   mixed=option.state & QStyle.StateFlag.State_NoChange
   checked=option.state & QStyle.StateFlag.State_On
   color=QColor('#8675ff') if mixed or checked else QColor('#aeb3c7')
-  if light():color=QColor('#eb6495' if mixed or checked else '#dfa1ba')
+  if skins.current():color=QColor(skins.current().focus if mixed or checked else skins.current().sub)
+  elif light():color=QColor('#eb6495' if mixed or checked else '#dfa1ba')
   painter.setBrush(color if mixed or checked else QColor(255,255,255,15))
   painter.setPen(QPen(color,1));painter.drawRoundedRect(QRectF(-7,-7,14,14),4,4)
-  painter.setPen(QPen(QColor('white'),1.8,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+  painter.setPen(QPen(QColor('#111925' if skins.key()=='finance' else 'white'),1.8,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
   if mixed:painter.drawLine(-3,0,3,0)
   elif checked:painter.drawPolyline(QPolygonF([QPointF(-3.6,0),QPointF(-1,2.7),QPointF(3.8,-2.8)]))
   painter.restore()

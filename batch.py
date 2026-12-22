@@ -1,4 +1,5 @@
 from core import *
+from search_index import blocked
 ROOT='/迅雷/稍后看'
 OK={'已校验','已存在','重复已跳过'}
 
@@ -12,13 +13,15 @@ def reason(e):
  return str(e)[:150] if isinstance(e,Problem) else '连接异常，请检查网络与挂载'
 
 class Batch:
- def __init__(self,share,choices,destination,custom):
+ def __init__(self,share,choices,destination,custom,excluded=()):
+  self.excluded=tuple(excluded)
   self.cross=False;self.share=share;self.todo={};self.unread=[];self.errors={};self.rename=set()
   self.finished=[];self.created=set()
   custom=custom.strip()
   base=under(custom) if custom else ROOT
   need(not custom or base!=ROOT,'请填写稍后看下的子目录名')
   for f in choices:
+   need(not blocked(f["name"],self.excluded),"选中项已被排除，请重新勾选")
    if f['folder']:
     path=base if len(choices)==1 and base!=ROOT else base+'/'+clean(f['name'])
     self.unread.append((path,f))
@@ -52,7 +55,7 @@ class Batch:
    try:
     need(f['id'] not in seen,'检测到重复目录')
     seen.add(f['id'])
-    children=self.share.ls(f['id'])
+    children=[item for item in self.share.ls(f['id']) if not blocked(item['name'],self.excluded)]
     folders=[(p+'/'+clean(x['name']),x) for x in children if x['folder']]
     self.todo.setdefault(p,[]).extend(x for x in children if not x['folder'])
     pending.extend(folders)

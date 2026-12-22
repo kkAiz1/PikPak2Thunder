@@ -35,8 +35,8 @@ with tempfile.TemporaryDirectory() as t:
  assert len(list(si.directory.iterdir()))==1
  run(False)
  a=app();sys.excepthook=sys.__excepthook__;w=Main();w.share=Demo();w.stats=(1,0,0);w.indexed=True;w.indexrows=rows;w.roots=roots;w.lock(False)
- w.find.setText('旅行 海边 -花 -预告');assert len(w.hits.items)==15000
- w.find.setText('旅行 海边 -花儿');assert len(w.hits.items)==30000
- w.find.setText('旅行，海边 -花絮 -预告');w.setall(True);assert len(w.choices())==15000
+ w.find.setText('旅行 海边');w.exclude.setText('花 预告');assert len(w.hits.items)==15000
+ w.exclude.setText('花儿');assert len(w.hits.items)==30000
+ w.find.setText('旅行，海边');w.exclude.setText('花絮 预告');w.setall(True);assert len(w.choices())==15000
  b=Batch(w.share,w.choices(),'/稍后看/单个文件','新目录');assert list(b.todo)==[ROOT+'/新目录'] and len(b.todo[ROOT+'/新目录'])==15000
  print('indexed selection OK')

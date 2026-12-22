@@ -20,12 +20,12 @@ class Mobile:
  def __init__(self,w,scan):
   self.w=w;self.scan=scan
   self.key=token_urlsafe(32);self.lock=threading.RLock();self.seen_hash=set();self.folders=0;self.progress=0
-  self.ver='';self.items={};self.index=[];self.note='';self.complete=False
+  self.ver='';self.items={};self.index=[];self.by_path={};self.note='';self.complete=False
   self.abort=threading.Event();self.reading=False;self.sending=False
   self.server=self.proc=None;self.url='';self.info='正在连接 Tailscale…';self.closed=threading.Event();self.wake=threading.Event();self.launched=False
  def setup_isolation(self):
   # Separate UI state, scan index, retry data and in-memory queue.
-  worker=type(self.w)()
+  worker=type(self.w)();worker.private_session=True;worker.lifetime=dict(ok=0,bytes=0)
   worker.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
   worker.open_jobs(':memory:')
   worker.favs=None
@@ -52,6 +52,7 @@ class Mobile:
    mark(f,self.seen_hash)
    f['_search']=folded(f['name'])
    self.folders+=int(f['folder']);self.items[f['id']]=(f,parents)
+   self.by_path.setdefault(path,[]).append(len(self.index))
    self.index.append([f['id'],f['name'],f['folder'],f['size'],path])
  def api(self,d):
   w=self.w;op=d['op']
@@ -77,7 +78,7 @@ class Mobile:
    def state():
     start=max(0,int(d.get('start',0)))
     owner=getattr(self,"desktop",w)
-    return dict(account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
+    return dict(metrics=w.metrics.copy(),lifetime=w.lifetime.copy(),account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
      message=w.msg.text() if w.transferring or w.rows else '',summary=w.summary.text() if w.transferring else '',
      retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
    return self.gui(state)
@@ -109,26 +110,80 @@ class Mobile:
    if op=='load':
 
     share=Share(d['url']);si.configure(share,scope,d.get('persist') is True);roots=share.root()
+    stamp=None
+    if si.pinned(share):
+     try:
+      file=si.location(share,'pinned')
+      info=file.stat()
+      stamp=(file,info.st_mtime_ns,info.st_size,[si.fields(f) for f in roots])
+     except OSError:pass
+    if stamp and self.complete and not self.reading and stamp==getattr(self,'pin_stamp',None):
+     # Keep this phone scope's existing lookup tables after the online root check.
+     with self.share.guard:share.cache.update(self.share.cache)
+     self.share=share;self.roots=roots;self.ver=token_urlsafe(12)
+     self.note=f'已复用电脑加密索引 · {len(self.index)-self.folders} 文件 · {self.folders} 目录'
+     return dict(ver=self.ver)
+    self.match_key=None;self.matches=[];self.pin_stamp=stamp
     self.abort.set();self.abort=threading.Event();self.reading=False;self.seen_hash=set();self.folders=0;self.progress=0
-    self.ver=token_urlsafe(12);self.items={};self.index=[];self.share=share;self.roots=roots
+    self.ver=token_urlsafe(12);self.items={};self.index=[];self.by_path={};self.share=share;self.roots=roots
     self.note=share.mode;self.complete=False
     self.add((f,'/',()) for f in roots)
-    if d.get('preload',True):self.api(dict(op='scan',ver=self.ver))
+    if d.get('preload',True) or si.pinned(share):self.api(dict(op='scan',ver=self.ver))
     return dict(ver=self.ver)
    if op=='page':
     same=d['ver']==self.ver
     i=max(0,int(d['start'])) if same else 0
     terms=si.terms(folded(d.get('q',''))) if same else []
+    excluded=si.terms(d.get('exclude','')) if same else ()
     path=d.get('path','/') if same else '/'
     t=d.get('kind',KINDS[0]) if same else KINDS[0]
+    bounds=d.get('bounds') if same else None
+    if bounds is not None:
+     need(isinstance(bounds,list) and len(bounds)==2 and type(bounds[0]) is int and bounds[0]>=0 and (bounds[1] is None or type(bounds[1]) is int and bounds[1]>=bounds[0]),'文件大小范围无效')
     rows=[]
-    while i<len(self.index) and len(rows)<600:
+    browse=not bounds and not terms and t==KINDS[0] and not (excluded and path=='/')
+    if same and not browse and self.complete and d.get('paged') is True:
+     # Keep one result set per phone scope. Never persist search queries.
+     mode=d.get('sort',0)
+     need(type(mode) is int and mode in range(6),'排序方式无效')
+     any_word=d.get('anyWord') is True
+     signature=(self.ver,len(self.index),terms,excluded,t,bounds,any_word,mode)
+     if getattr(self,'match_key',None)!=signature:
+      if len(terms)==1 and not excluded and not bounds and t==KINDS[0]:
+       word=terms[0]
+       hits=[row for row in self.index if word in self.items[row[0]][0]['_search']]
+      else:
+       hits=[]
+       for row in self.index:
+        f=self.items[row[0]][0]
+        if si.in_range(f,bounds) and si.matches(f['_search'],terms,row[4],excluded,any_word) and accepts(f,t):hits.append(row)
+      if mode:
+       from features import order
+       hits.sort(key=lambda r:order(self.items[r[0]][0],mode),reverse=mode in (2,4))
+       hits.sort(key=lambda r:not r[2])
+      self.match_key=signature;self.matches=hits
+     hits=self.matches
+     if d.get('idsOnly') is True:
+      return dict(ver=self.ver,ids=[r[0] for r in hits[i:i+1500]],total=len(hits))
+     if d.get('fromScan'):i=0
+     rows=hits[i:i+100]
+     return dict(ver=self.ver,rows=rows,cursor=i+len(rows),total=len(hits),paged=True,reading=False,note=self.note,progress=100)
+    if browse:
+     from bisect import bisect_left
+     positions=self.by_path.get(path,())
+     pos=bisect_left(positions,i)
+     for j in positions[pos:]:
+      row=self.index[j]
+      if not excluded or si.matches(self.items[row[0]][0]['_search'],(),path,excluded):rows.append(row)
+      if len(rows)==600:
+       i=j+1
+       break
+     else:i=len(self.index)
+    while not browse and i<len(self.index) and len(rows)<600:
      row=self.index[i];i+=1
      if not accepts(self.items[row[0]][0],t):continue
-     if terms:
-      name=self.items[row[0]][0]['_search']
-      if not si.matches(name,terms):continue
-     elif t==KINDS[0] and row[4]!=path:continue
+     if not si.in_range(self.items[row[0]][0],bounds):continue
+     if not si.matches(self.items[row[0]][0]['_search'],terms,row[4],excluded,d.get('anyWord') is True):continue
      rows.append(row)
     return dict(ver=self.ver,rows=rows,cursor=i,total=len(self.index),reading=self.reading,note=self.note,progress=self.progress)
    need(self.ver and d['ver']==self.ver,'分享已更换，请刷新')
@@ -160,13 +215,17 @@ class Mobile:
    need(op in ('send','enqueue'),'未知操作')
    ids=set(d['ids']);need(ids and ids<=self.items.keys(),'请重新选择文件')
    choices=[f for k,(f,parents) in self.items.items() if k in ids and not ids.intersection(parents)]
+   excluded=si.terms(d.get('exclude',''))
+   for f in choices:
+    parents=self.items[f['id']][1]
+    need(not any(si.blocked(self.items[k][0]['name'],excluded) for k in parents),'选中项位于已排除目录，请重新勾选')
    path=d['path'].strip()
    def begin():
     request=(choices,self.share,path,d.get('custom',''))
-    if op=='enqueue':return w.enqueue(request,bool(d.get('cross')))
+    if op=='enqueue':return w.enqueue(request,bool(d.get('cross')),excluded)
     need(not w.busy,'电脑端忙，请稍后再试')
     self.abort.set()
-    w.begin(request,bool(d.get('cross')))
+    w.begin(request,bool(d.get('cross')),excluded)
     self.sending=w.transferring
     need(self.sending,'无法开始任务')
    self.gui(begin);return {}
@@ -177,13 +236,15 @@ class Mobile:
    def log_message(self,*args):pass
    def setup(self):super().setup();self.connection.settimeout(15)
    def reply(self,data,status=200):
+    payload=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     self.send_response(status)
+    self.send_header('Content-Length',str(len(payload)))
     self.send_header('Content-Type',('text/html' if isinstance(data,bytes) else 'application/json')+'; charset=utf-8')
     self.send_header('Cache-Control','no-store')
     self.send_header('Referrer-Policy','no-referrer')
     self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
     self.end_headers()
-    self.wfile.write(data if isinstance(data,bytes) else json.dumps(data).encode())
+    self.wfile.write(payload)
    def do_GET(self):
     if self.path=='/' and self.headers.get('Host')==app.host:return self.reply(html)
     self.reply({},404)

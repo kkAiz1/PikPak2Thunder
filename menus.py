@@ -1,3 +1,4 @@
+import skins
 from PyQt6.QtWidgets import QMenu,QApplication
 from PyQt6.QtCore import Qt,QRectF,QPointF
 from PyQt6.QtGui import QPainter,QColor,QPen,QLinearGradient
@@ -21,12 +22,13 @@ class ActionMenu(QMenu):
    if action.isSeparator():
     p.setPen(QPen(QColor(132,133,155,85),1));p.drawLine(22,cy,self.width()-22,cy);continue
    if action==self.activeAction():
-    plate(p,rect,12,QColor(232,100,146,45) if day else QColor(255,255,255,32))
+    if skins.current():skins.surface(p,rect,"selected")
+    else:plate(p,rect,12,QColor(232,100,146,45) if day else QColor(255,255,255,32))
    x=rect.left()+13
    if not action.icon().isNull():action.icon().paint(p,x,cy-9,19,19)
    else:
     p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#c36f91' if day else '#b1aaff'));p.drawEllipse(QPointF(x+8,cy),2.4,2.4)
-   p.setPen(QColor(('#af3956' if day else '#ffbec1') if action.text()=='退出' else ('#603c53' if day else '#f6f6ff')))
+   p.setPen(QColor(('#af3956' if day else '#ffbec1') if action.text()=='退出' else skins.tint('#603c53' if day else '#f6f6ff')))
    p.drawText(rect.adjusted(43,0,-8,0),Qt.AlignmentFlag.AlignVCenter,action.text())
   p.end()
 def tray_menu(w,restore,icon):
@@ -41,10 +43,11 @@ def surface(p,bounds):
   p.fillRect(bounds,Qt.GlobalColor.transparent)
   p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
   day=light();r=QRectF(bounds).adjusted(1,1,-1,-1)
-  if day:
+  if skins.current():skins.surface(p,r)
+  elif day:
    clay(p,r,('#fffefc','#fff3ef','#ffede4'),19)
   else:
    g=QLinearGradient(r.topLeft(),r.bottomRight())
-   colors={'dusk':('#684139','#372331'),'ocean':('#195867','#142944')}.get(QApplication.instance().property('look'),('#414364','#23333c'))
+   colors=('#414364','#23333c')
    g.setColorAt(0,QColor(colors[0]));g.setColorAt(1,QColor(colors[1]))
    p.setPen(Qt.PenStyle.NoPen);p.setBrush(g);p.drawRoundedRect(r,19,19)

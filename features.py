@@ -2,13 +2,13 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtCore import *
 from PyQt6.QtGui import *
 from menus import ActionMenu
-from jobs import Jobs
+from jobs import Jobs,seal,unseal
 from batch import Batch
 from core import *
-from panels import Panel,message
+from panels import Panel,message,Field
 from extras import kind,VERSION
 import core,updates
-THEMES={'aurora':'极光玻璃','clay':'黏土拟物','ocean':'深海薄荷','dusk':'暮光琥珀','paper':'晨雾白'}
+from skins import THEMES
 SORTS=['默认顺序','名称升序','名称降序','大小升序','大小降序','文件类型']
 def category(text):
  if text in ('已校验','目录已就绪'):return '成功'
@@ -29,6 +29,75 @@ def btn(title,fn):
 
 import search_index as si
 class Features:
+ def saved_words(self):
+  try:return unseal(bytes(self.prefs.value('wordLibrary')))
+  except Exception:return dict(text='',auto=False)
+ def word_dialog(self):
+  d=Panel(self);d.setWindowTitle('常用排除词库');d.setMinimumWidth(450)
+  v=QVBoxLayout(d);v.setContentsMargins(22,8,22,20);v.setSpacing(13)
+  v.addWidget(QLabel('按空格、逗号或换行分隔，保存时自动去重。'))
+  old=self.saved_words();entry=QPlainTextEdit(old['text']);entry.setPlaceholderText('例如：预告 花絮 样片')
+  entry.setFixedHeight(118);entry.setStyleSheet('background:rgba(145,145,160,32);border:1px solid rgba(145,145,160,80);border-radius:12px;padding:9px;')
+  v.addWidget(entry);auto=QCheckBox('解析新分享时自动应用');auto.setChecked(old['auto']);v.addWidget(auto)
+  def merge():entry.setPlainText(' '.join(si.terms(entry.toPlainText()+' '+self.exclude.text())))
+  def save(apply):
+   value=' '.join(si.terms(entry.toPlainText()))
+   try:
+    self.prefs.setValue('wordLibrary',QByteArray(seal(dict(text=value,auto=auto.isChecked()))));self.prefs.sync()
+    if self.prefs.status()!=QSettings.Status.NoError:raise OSError()
+   except Exception:message(d,'保存失败','无法保存词库，请检查本机配置目录。');return
+   if apply:self.exclude.setText(value)
+   d.accept()
+  row=QHBoxLayout();v.addLayout(row)
+  for name,fn in [('加入当前词',merge),('清空',entry.clear),('保存',lambda:save(False)),('保存并应用',lambda:save(True))]:row.addWidget(btn(name,fn))
+  d.exec();d.deleteLater()
+ def size_dialog(self):
+  d=Panel(self);d.setWindowTitle('文件大小');d.setMinimumWidth(430)
+  v=QVBoxLayout(d);v.setContentsMargins(22,8,22,20);v.setSpacing(14)
+  v.addWidget(QLabel('含上下限，留空不限。启用后只显示文件。'))
+  row=QHBoxLayout();v.addLayout(row)
+  lo,hi,unit=self.range_input
+  a,b=Field(lo),Field(hi);units=type(self.types)();units.setFixedSize(116,36);units.addItems(['MiB','GiB']);units.setCurrentIndex(unit)
+  for w,t in [(a,'最小值'),(b,'最大值')]:
+   w.setPlaceholderText(t);w.setMinimumHeight(36);w.setMaximumWidth(130);w.setStyleSheet('padding:0 10px');row.addWidget(w)
+  row.addWidget(units)
+  hint=QLabel('1 GiB = 1024 MiB');v.addWidget(hint)
+  def apply():
+   from decimal import Decimal,ROUND_CEILING,ROUND_FLOOR
+   x,y=a.text().strip(),b.text().strip();u=units.currentIndex();scale=1024**(2+u)
+   if any(t and not re.fullmatch(r'(?:[0-9]{1,9}(?:[.][0-9]{0,6})?|[.][0-9]{1,6})',t) for t in (x,y)):
+    hint.setText('请输入非负数字，最多 6 位小数');return
+   low=int((Decimal(x or '0')*scale).to_integral_value(rounding=ROUND_CEILING))
+   high=int((Decimal(y)*scale).to_integral_value(rounding=ROUND_FLOOR)) if y else None
+   if high is not None and high<low:hint.setText('最大值不能小于最小值');return
+   self.range_input=(x,y,u);self.bounds=(low,high) if x or y else None
+   self.sizeBtn.setText('大小 · 已筛选' if self.bounds else '文件大小')
+   self.sizeBtn.setToolTip((x or '0')+' – '+(y or '不限')+' '+units.currentText())
+   d.accept();self.filter()
+  def reset():a.clear();b.clear();apply()
+  actions=QHBoxLayout();v.addLayout(actions);actions.addWidget(btn('取消大小限制',reset));actions.addWidget(btn('应用范围',apply))
+  d.exec();d.deleteLater()
+ def update_stats(self):
+  s=self.metrics;attempts=s['ok']+s['failed']
+  rate=f"{s['ok']*100/attempts:.1f}%" if attempts else '—'
+  self.statsLine.setText(f"成功 {s['ok']}   ·   失败 {s['failed']}   ·   跳过 {s['skip']}   ·   未处理 {s['pending']}   ·   成功率 {rate}")
+  self.volumeLine.setText(f"本批新增 {self.pretty_size(s['bytes'])}    ·    累计成功 {self.lifetime['ok']} 个文件，{self.pretty_size(self.lifetime['bytes'])}")
+ def save_totals(self):
+  if getattr(self,'private_session',False):return
+  self.prefs.setValue('verifiedCount',str(self.lifetime['ok']));self.prefs.setValue('verifiedBytes',str(self.lifetime['bytes']));self.prefs.sync()
+ def reset_totals(self):
+  if self.transferring:return self.status('请等待任务结束')
+  if message(self,'清零累计统计','仅清零累计成功数和容量，保留当前结果及云盘文件。',True,'清零'):
+   self.lifetime=dict(ok=0,bytes=0);self.save_totals();self.update_stats()
+ def measure(self,status,amount,replay=False):
+  key={'已校验':'ok','已存在':'skip','重复已跳过':'skip','未处理':'pending'}.get(status,'failed')
+  if status!='目录已就绪':self.metrics[key]+=1
+  if key=='ok':
+   self.metrics['bytes']+=amount
+   if not replay:
+    self.lifetime['ok']+=1;self.lifetime['bytes']+=amount
+  if not self.metricsTimer.isActive():self.metricsTimer.start(140)
+
  def setup_features(self):
   self.jobs=None;self.draining=False;self.installing=False
   self.src.sortmode=0
@@ -55,11 +124,11 @@ class Features:
   if self.jobs and hasattr(b.share,'sid'):
    try:self.jobs.add(b,choices,status);self.refresh_jobs()
    except Exception:raise Problem('无法写入任务队列，请检查磁盘权限')
- def enqueue(self,request=None,cross=None):
+ def enqueue(self,request=None,cross=None,excluded=()):
   choices,share,dest,custom=request or (self.choices(),self.share,self.dst.text(),self.custom.text())
   try:
    need(self.jobs and choices,'请先选择文件或文件夹')
-   b=Batch(share,choices,dest,custom);b.cross=self.pref('cross') if cross is None else cross
+   b=Batch(share,choices,dest,custom,excluded if request else self.excluded);b.cross=self.pref('cross') if cross is None else cross
    self.remember(b,choices,'等待中')
    self.status('已加入队列，可继续添加分享，点击「任务队列」开始')
   except Problem as e:
@@ -147,17 +216,30 @@ class Features:
   if h:copy('复制 GCID',h)
   menu.exec(v.viewport().mapToGlobal(pt));menu.deleteLater()
  def enqueue_one(self,f):
-  try:self.enqueue(([f],self.share,self.dst.text(),self.custom.text()))
+  try:self.enqueue(([f],self.share,self.dst.text(),self.custom.text()),excluded=self.excluded)
   except Problem as e:self.status(str(e))
  def settings(self):
   d=Panel(self);d.setWindowTitle('设置中心');d.setMinimumWidth(520)
   l=QVBoxLayout(d);l.setContentsMargins(24,10,24,20);l.setSpacing(10)
-  themes=type(self.types)();themes.setFixedSize(116,36);themes.setStyleSheet(self.types.styleSheet());themes.addItems(THEMES.values());themes.setCurrentText(THEMES[self.theme]);themeRow=QHBoxLayout();themeRow.addWidget(QLabel("界面主题"));themeRow.addStretch();themeRow.addWidget(themes);l.addLayout(themeRow)
+  themes=type(self.types)();themes.setFixedSize(148,36);themes.setStyleSheet(self.types.styleSheet());themes.addItems(THEMES.values());themes.setCurrentText(THEMES[self.theme]);themeRow=QHBoxLayout();themeRow.addWidget(QLabel("界面主题"));themeRow.addStretch();themeRow.addWidget(themes);l.addLayout(themeRow)
   l.addSpacing(4);toggles={}
   for key,title,default in [('dense','紧凑列表',False),('cross','跨目录去重 · 扫描整个「稍后看」，耗时更长',False),('direct','解析分享时直连，不使用系统代理（下次解析生效）',False),('preload','解析后在后台预加载目录',True),('persistentSearch','持久化搜索索引 · 加密缓存 24 小时，关闭即清除',False),('updates','启动时及每天检查 GitHub 更新',True)]:
    c=QCheckBox(title);c.setChecked(self.pref(key,default));l.addWidget(c);toggles[key]=c
   l.addSpacing(5)
-  note=QLabel('清除缓存会保留收藏和任务。')
+  note=QLabel('清除普通缓存会保留固定索引、收藏和任务。')
+  if si.pinned(self.share):
+   def rebuild():
+    if self.busy or self.preloading:return message(d,'固定索引','请等待当前操作结束。')
+    url='https://mypikpak.com/s/'+self.share.sid+('/'+self.share.sub if self.share.sub else '')
+    d.accept();self.rebuild_url=url;self.link.setText(url);self.load()
+   def forget():
+    if not message(d,'移除固定索引','仅删除该分享的电脑加密索引，下次解析时生效。',True,'移除'):return
+    with si.guard:
+     si.generation['pinned']=si.generation.get('pinned',0)+1
+     si.location(self.share,'pinned').unlink(missing_ok=True)
+    d.accept();self.status('已移除固定索引')
+   pins=QHBoxLayout();l.addLayout(pins)
+   pins.addWidget(btn('重建当前固定索引',rebuild));pins.addWidget(btn('移除当前固定索引',forget))
   note.setStyleSheet('font-size:14px')
   l.addWidget(note)
   d.setWindowTitle('设置中心  ·  v'+VERSION)
@@ -166,12 +248,13 @@ class Features:
     message(d,'缓存','请先停止预加载并等待任务结束');return
    si.clear('desktop')
    if self.share:self.share.cache.clear()
-   self.types.setCurrentIndex(0);self.find.clear();self.debounce.stop();self.indexrows=[];self.indexed=False;self.hits.reset_items([])
+   self.bounds=None;self.range_input=('','',0);self.sizeBtn.setText('文件大小');self.sizeBtn.setToolTip('')
+   self.types.setCurrentIndex(0);self.find.clear();self.exclude.clear();self.debounce.stop();self.indexrows=[];self.indexed=False;self.hits.reset_items([])
    self.loaded.clear();self.src.clear();self.share=None;self.roots=[];self.preloadBtn.hide();self.lock(False);self.tab(0)
    if self.mobile:
     with self.mobile.lock:
      if getattr(self.mobile,'share',None):self.mobile.share.cache.clear()
-     self.mobile.index=[];self.mobile.items={};self.mobile.ver='';self.mobile.complete=False;self.mobile.roots=[];self.mobile.share=None
+     self.mobile.index=[];self.mobile.by_path={};self.mobile.items={};self.mobile.ver='';self.mobile.complete=False;self.mobile.roots=[];self.mobile.share=None
    self.status('缓存已清空，请重新解析链接');d.accept()
   row=QHBoxLayout();l.addLayout(row);row.addWidget(btn('清除缓存',clear));row.addWidget(btn('检查更新',lambda:(d.accept(),self.check_update(True))))
   def apply():
