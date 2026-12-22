@@ -1,5 +1,5 @@
 from core import *
-VERSION='1.0.3'
+VERSION='1.0.4'
 RELEASE='https://github.com/kkAiz1/PikPak2Thunder/releases/latest'
 TYPES={'视频':'mp4 mkv avi mov ts m2ts webm wmv flv rmvb m4v mpg mpeg 3gp vob mts asf rm','图片':'jpg jpeg png gif bmp webp heic heif tif tiff avif svg raw','音频':'mp3 wav aac m4a ogg flac ape opus wma','文档':'pdf txt md doc docx xls xlsx ppt pptx epub mobi csv rtf','压缩包':'zip rar 7z gz bz2 tar xz tgz iso','字幕':'srt ass ssa vtt sub idx'}
 EXT={suffix:kind for kind,extensions in TYPES.items() for suffix in extensions.split()}

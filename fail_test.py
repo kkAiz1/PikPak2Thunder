@@ -20,5 +20,9 @@ class Fake(Cloud):
 r=[]
 core.time.sleep=lambda n:None
 Fake().transfer({'/迅雷/测试':[sample]},lambda:False,lambda d,f,t:r.append(t))
-assert r==['未确认秒传']
-print('miss OK')
+assert r==['已提交 · 超时未确认']
+r.clear()
+c=Fake();c.misses={'0'}
+c.transfer({'/迅雷/测试':[sample]},lambda:False,lambda d,f,t:r.append(t))
+assert r==['秒传未命中，未下载原文件']
+print('timeout and miss OK')

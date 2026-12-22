@@ -7,8 +7,15 @@ OL=BASE/'OL'
 HOME=Path(os.environ['LOCALAPPDATA'])/'PikPak2Thunder'/'OpenList'
 EXE_HASH='23578aabc8e04770fc75b705e7ad50f7391b03f6ec7f68957fa89b7b03b3761d'
 child=None
-def installed():return (HOME/'data/data.db').is_file()
-def admin_url():return 'http://127.0.0.1:15244/@manage/storages'
+def external_home():
+ marker=HOME.parent/'external-openlist.dpapi'
+ if (HOME/'data/data.db').is_file() or not marker.is_file():return None
+ from jobs import unseal
+ root=Path(unseal(marker.read_bytes()))
+ if not root.is_absolute() or root.drive.startswith(chr(92)):return None
+ return root if (root/'data/data.db').is_file() else None
+def installed():return (HOME/'data/data.db').is_file() or bool(external_home())
+def admin_url():return 'http://127.0.0.1:'+('5244' if external_home() else '15244')+'/@manage/storages'
 def shutdown():
  global child
  if child is not None and child.poll() is None:
@@ -27,6 +34,24 @@ def need(cond,msg):
 def clean(s):
  need(s and s not in ('.','..') and s==s.strip() and not re.search(r'[/\\\x00-\x1f]',s),'不支持的名称或路径：'+str(s)[:80])
  return s
+def safe_name(value,number=0):
+ need(isinstance(value,str),'文件名无效')
+ value=re.sub(r'[\x00-\x1f\x7f-\x9f]+',' ',value)
+ value=re.sub(r'[<>:"/\\|?*]+','_',value).strip().rstrip('. ').strip()
+ need(value and value not in ('.','..'),'清理后名称为空')
+ if re.fullmatch(r'(?i)(con|prn|aux|nul|com\d|lpt\d)',value.split('.')[0]):value='_'+value
+ base,ext=os.path.splitext(value)
+ if len(ext.encode())>32:base,ext=value,''
+ suffix=(' ('+str(number)+')' if number else '')+ext
+ base=base.encode()[:240-len(suffix.encode())].decode('utf8','ignore').rstrip('. ')
+ return clean((base or '_')+suffix)
+
+def copy_reason(error):
+ text=str(error).lower()
+ for code,reason in [('file_rename_sensitive','迅雷拒绝文件名'),('file_name_invalid','迅雷拒绝文件名'),('space_not_enough','迅雷空间不足'),('file_already_exists','同名文件已存在'),('too many requests','请求频繁'),('permission denied','没有写入权限'),('unauthorized','授权失效'),('timeout','请求超时'),('/no-data/','秒传未命中，未下载原文件')]:
+  if code in text:return reason
+ return ''
+
 def target(s):
  return '/迅雷'+''.join('/'+clean(k) for k in s.strip().replace('\\','/').split('/') if k)
 class NoRedirect(u.HTTPRedirectHandler):
@@ -124,9 +149,10 @@ SALTS=['C9qPpZLN8ucRTaTiUMWYS9cQvWOE', '+r6CQVxjzJV6LCV', 'F', 'pFJRC', '9WXYIDG
 class Cloud:
  def __init__(self,admin=None):
   global child
-  home=HOME
-  exe=OL/'openlist.exe'
-  self.port=15244
+  external=external_home()
+  home=external or HOME
+  exe=(external or OL)/'openlist.exe'
+  self.port=5244 if external else 15244
   need(exe.is_file(),'请完整解压便携包，保留 OL 目录')
   need(hashlib.sha256(exe.read_bytes()).hexdigest()==EXE_HASH,'内置 OpenList 校验失败，请重新解压原始便携包')
   def ready():
@@ -221,14 +247,21 @@ class Cloud:
  @contextmanager
  def source(self,items):
   mount='/GCID-'+uuid.uuid4().hex
+  slots={x['name']:str(i) for i,x in enumerate(items)}
+  misses=self.misses=set()
   class Handler(http.server.BaseHTTPRequestHandler):
    def log_message(self,*a):pass
    def do_GET(self):
     route=self.path.split('?')[0]
+    if route.startswith('/no-data/'):
+     misses.add(route.rsplit('/',1)[-1]);return self.send_error(403)
     if route=='/api/me':data={'username':'','role':0}
     elif route=='/api/public/settings':data={'allow_mounted':True}
     elif route=='/api/fs/list':data={'total':len(items),'content':items}
-    elif route=='/api/fs/get':data={'raw_url':url+'/no-data'}
+    elif route=='/api/fs/get':
+     try:name=json.loads(self.rfile.read(min(8192,int(self.headers.get('Content-Length',0)))))['path'].rsplit('/',1)[-1]
+     except Exception:name=''
+     data={'raw_url':url+'/no-data/'+slots.get(name,'unknown')}
     else:return self.send_error(403)
     self.send_response(200)
     self.send_header('Content-Type','application/json')
@@ -287,42 +320,92 @@ class Cloud:
     if getattr(self,'cross',False) and status in ('已校验','已存在') and identity(f):self.found[identity(f)]=dest+'/'+f['name']
     original_report(dest,f,status)
     for other in copies.get(id(f),[]):
-     original_report(dest,other,'重复已跳过' if status in ('已校验','已存在') else '副本待确认')
+     other['_duplicate']=f['name']
+     original_report(dest,other,'重复已跳过' if status in ('已校验','已存在') else '未提交 · 对应原件未成功')
    report=checked
    for f in group:
-    key=clean(f['name']).casefold()
-    if key in present:report(dest,f,'已存在' if match(present[key],f) else '同名冲突')
-    elif key in names:report(dest,f,'同名冲突')
-    elif not identity(f):report(dest,f,'无有效 GCID')
-    elif getattr(self,'cross',False) and identity(f) in self.found:
-     f['_duplicate']=self.found[identity(f)][3:];report(dest,f,'重复已跳过')
-    elif identity(f) in known:report(dest,f,'重复已跳过')
-    elif identity(f) and identity(f) in first:
-     copies.setdefault(id(first[identity(f)]),[]).append(f)
-    else:
-     first[identity(f)]=f;todo.append(f);names.add(key)
-   for k in range(0,len(todo),50):
+    try:
+     sig=identity(f)
+     if not sig:report(dest,f,'未提交 · 无有效 GCID');continue
+     if sig in first:
+      copies.setdefault(id(first[sig]),[]).append(f);continue
+     base=safe_name(f['name']);name=base;n=0
+     while name.casefold() in names or name.casefold() in present:
+      if match(present.get(name.casefold()),f):break
+      n+=1;name=safe_name(base,n)
+     if name!=f['name']:
+      f.setdefault('original_name',f['name']);f['name']=name
+    except (Problem,ValueError,TypeError,KeyError,UnicodeError):
+     report(dest,f,'未提交 · 文件名或元数据无效');continue
+    key=name.casefold()
+    if match(present.get(key),f):report(dest,f,'已存在')
+    elif getattr(self,'cross',False) and sig in self.found:
+     f['_duplicate']=self.found[sig][3:];report(dest,f,'重复已跳过')
+    elif sig in known:report(dest,f,'重复已跳过')
+    else:first[sig]=f;todo.append(f);names.add(key)
+   sent=set();resolved=set()
+   def complete(f,status):
+    if id(f) in resolved:return
+    resolved.add(id(f));report(dest,f,status)
+   def submit(mount,chunk,slots):
     if stop():return
-    group=todo[k:k+50]
+    current=self.ls(dest)
+    pending=[]
+    for f in chunk:
+     hit=current.get(f['name'].casefold())
+     if hit:complete(f,'已存在' if match(hit,f) else '未提交 · 目标同名文件有变化，请重试')
+     else:pending.append(f)
+    if not pending:return
+    sent.update(id(f) for f in pending)
+    try:
+     res=self.api('fs/copy',dict(src_dir=mount,dst_dir=dest,names=[f['name'] for f in pending])) or {}
+    except Exception as e:
+     for f in pending:
+      try:submit(mount,[f],slots) if len(pending)>1 and isinstance(e,Problem) and not stop() else complete(f,'提交未确认 · 请重试核对')
+      except Exception:complete(f,'提交未确认 · 请重试核对')
+     return
+    tasks=res.get('tasks') or []
+    ids={id(f):t.get('id') for f,t in zip(pending,tasks)} if len(tasks)==len(pending) else {}
+    for step in range(10):
+     time.sleep(2)
+     try:current=self.ls(dest)
+     except Exception:
+      if step<9 and not stop():continue
+      for f in pending:complete(f,'已提交 · 目录核验失败')
+      return
+     for f in pending[:]:
+      if match(current.get(f['name'].casefold()),f):
+       complete(f,'已校验');pending.remove(f);continue
+      reason=''
+      if slots[f['name']] in getattr(self,'misses',set()):reason='秒传未命中，未下载原文件'
+      elif ids.get(id(f)) and step in (1,4,9):
+       try:
+        info=self.api('task/copy/info?tid='+p.quote(str(ids[id(f)]),safe=''),{})
+        if info.get('error') and info.get('end_time'):reason=copy_reason(info['error']) or '已提交 · OpenList 任务失败'
+       except Exception:pass
+      if reason:complete(f,reason);pending.remove(f)
+     if not pending or stop():break
+    for f in pending:complete(f,'已提交 · 超时未确认')
+   def run_group(group):
+    if stop():return
     items=[dict(name=f['name'],size=f['size'],hashinfo=json.dumps(dict(gcid=f['hash'])),modified='2026-01-01T00:00:00Z') for f in group]
-    with self.source(items) as mount:
-     for i in range(0,len(group),10):
-      if stop():return
-      pending=group[i:i+10]
-      present=self.ls(dest)
-      for f in pending[:]:
-       hit=present.get(f['name'].casefold())
-       if hit:report(dest,f,'已存在' if match(hit,f) else '同名冲突');pending.remove(f)
-      if not pending:continue
-      self.api('fs/copy',dict(src_dir=mount,dst_dir=dest,names=[f['name'] for f in pending]))
-      for _ in range(10):
-       time.sleep(2)
-       present=self.ls(dest)
-       for f in pending[:]:
-        if match(present.get(f['name'].casefold()),f):
-         report(dest,f,'已校验');pending.remove(f)
-       if not pending:break
-      for f in pending:report(dest,f,'未确认秒传')
+    slots={f['name']:str(i) for i,f in enumerate(group)}
+    try:
+     with self.source(items) as mount:
+      for i in range(0,len(group),10):
+       if stop():return
+       chunk=group[i:i+10]
+       try:submit(mount,chunk,slots)
+       except Exception:
+        for f in chunk:complete(f,'已提交 · 校验异常' if id(f) in sent else '未提交 · 目录读取异常')
+    except Exception as e:
+     left=[f for f in group if id(f) not in resolved]
+     if len(left)>1 and isinstance(e,Problem) and '元数据核对失败' in str(e):
+      mid=len(left)//2;run_group(left[:mid]);run_group(left[mid:])
+     else:
+      for f in left:complete(f,'未提交 · 元数据核对失败' if '元数据核对失败' in str(e) else '未提交 · 临时挂载异常')
+   for k in range(0,len(todo),50):run_group(todo[k:k+50])
+
 def match(i,f):
  return bool(identity(f) and i and not i.get('is_dir') and int(i['size'])==f['size'] and (i.get('hash_info') or {}).get('gcid','').upper()==f['hash'].upper())
 

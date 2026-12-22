@@ -14,6 +14,11 @@ def category(text):
  if text in ('已校验','目录已就绪'):return '成功'
  if text in ('重复已跳过','已存在'):return '跳过'
  return '失败'
+def status_visible(text,mode):
+ if mode=='未提交':return text.startswith('未提交') or text=='未处理'
+ if mode=='未命中':return '未命中' in text
+ if mode=='待确认':return '未确认' in text or '核验失败' in text or '校验异常' in text
+ return mode=='全部结果' or category(text)==mode
 def order(f,n):
  if n in (3,4):return int(f.get('size',0))
  name=[(1,int(t)) if t.isdecimal() and len(t)<18 else (0,t.casefold()) for t in re.split(r'(\d+)',f['name'])]
@@ -194,7 +199,7 @@ class Features:
  def filter_results(self,*_):
   name=self.outcome.currentText()
   for i in range(self.log.topLevelItemCount()):
-   item=self.log.topLevelItem(i);item.setHidden(self.outcome.currentIndex()>0 and category(item.text(2))!=name)
+   item=self.log.topLevelItem(i);item.setHidden(not status_visible(item.text(2),name))
  def popup(self,v,pt):
   idx=v.indexAt(pt)
   if not idx.isValid():return
@@ -218,6 +223,59 @@ class Features:
  def enqueue_one(self,f):
   try:self.enqueue(([f],self.share,self.dst.text(),self.custom.text()),excluded=self.excluded)
   except Problem as e:self.status(str(e))
+ def move_index(self):
+  from panels import Files
+  from index_move import export_index,import_index
+  if self.busy or self.preloading:return message(self,'索引迁移','请先等待当前操作完成。')
+  d=Panel(self);d.setWindowTitle('索引迁移');d.setMinimumWidth(505)
+  l=QVBoxLayout(d);l.setContentsMargins(24,10,24,20);l.setSpacing(13)
+  l.addWidget(QLabel('导出一份完整索引，或在新电脑导入 .p2ti 备份。'))
+  group=QHBoxLayout();l.addLayout(group)
+  mode=type(self.types)();mode.addItems(['加密导出','导入缓存']);mode.setFixedSize(130,38);group.addWidget(mode)
+  entries=sorted([*si.directory.glob('pinned-*.idx'),*si.directory.glob('desktop-*.idx')],key=lambda p:p.stat().st_mtime,reverse=True)
+  active=si.location(self.share,'pinned').stem.split('-')[-1] if getattr(self.share,'sid',None) else ''
+  entries.sort(key=lambda p:not bool(active and p.stem.endswith(active)))
+  pick=type(self.types)();pick.setFixedSize(145,38)
+  pick.addItems([('固定' if p.name.startswith('pinned') else '桌面')+' #'+str(i+1) for i,p in enumerate(entries)])
+  group.addWidget(pick);group.addStretch()
+  info=QLabel();info.setWordWrap(True);l.addWidget(info)
+  password=Field();repeat=Field()
+  for field in (password,repeat):
+   field.setEchoMode(QLineEdit.EchoMode.Password);l.addWidget(field)
+  repeat.setPlaceholderText('再次输入备份口令')
+  hint=QLabel('仅迁移目录和文件元数据。请妥善保管口令，遗失无法恢复。');hint.setWordWrap(True);l.addWidget(hint)
+  go=btn('下一步',lambda:accept());go.setObjectName('blue');l.addWidget(go)
+  def update():
+   saving=mode.currentIndex()==0
+   pick.setVisible(saving);repeat.setVisible(saving);go.setEnabled(not saving or bool(entries))
+   password.setPlaceholderText('设置独立口令，至少 12 位' if saving else '输入导出时设置的口令')
+   if saving and entries:
+    p=entries[pick.currentIndex()];st=p.stat()
+    info.setText(('当前分享 · ' if active and p.stem.endswith(active) else '')+time.strftime('%Y-%m-%d %H:%M',time.localtime(st.st_mtime))+f' · {st.st_size/1048576:.1f} MiB · '+p.stem.split('-')[1][:8])
+   else:info.setText('暂无完整索引，请先在设置中开启持久化并完成扫描。' if saving else '仅导入自己的备份。导入后解析同一链接即可复用，手机也可使用。')
+   go.setText('选择导出位置' if saving else '选择备份文件')
+  def accept():
+   if len(password.text().strip())<12:return hint.setText('备份口令至少 12 位。')
+   if not mode.currentIndex() and password.text()!=repeat.text():return hint.setText('两次口令不一致。')
+   d.accept()
+  mode.currentIndexChanged.connect(update);pick.currentIndexChanged.connect(update)
+  if not entries:mode.setCurrentIndex(1)
+  update()
+  ok=d.exec();pw=password.text();password.clear();repeat.clear();saving=mode.currentIndex()==0;idx=pick.currentIndex();d.deleteLater()
+  if not ok:return
+  kind='加密搜索索引 (*.p2ti)'
+  dest=Files.getSaveFileName(self,'导出加密索引',time.strftime('搜索索引-%Y%m%d-%H%M.p2ti'),kind)[0] if saving else Files.getOpenFileName(self,'导入加密索引','',kind)[0]
+  if not dest:return
+  def start(approve=False):
+   self.status('正在加密导出索引…' if saving else '正在验证并导入索引…')
+   self.run(lambda:export_index(entries[idx],Path(dest),pw,self.stop.is_set) if saving else import_index(Path(dest),pw,self.stop.is_set,approve),done)
+  def done(count):
+   if count is None:
+    if message(self,'替换固定索引','这份分享已有固定索引。确认用备份替换？',True,'替换'):start(True)
+    else:self.status('已保留原索引')
+   else:message(self,'索引迁移',f'已导出 {count:,} 项，请将 .p2ti 文件带到另一台电脑。' if saving else f'已导入 {count:,} 项。重新解析对应分享即可使用。')
+  start()
+
  def settings(self):
   d=Panel(self);d.setWindowTitle('设置中心');d.setMinimumWidth(520)
   l=QVBoxLayout(d);l.setContentsMargins(24,10,24,20);l.setSpacing(10)
@@ -256,7 +314,7 @@ class Features:
      if getattr(self.mobile,'share',None):self.mobile.share.cache.clear()
      self.mobile.index=[];self.mobile.by_path={};self.mobile.items={};self.mobile.ver='';self.mobile.complete=False;self.mobile.roots=[];self.mobile.share=None
    self.status('缓存已清空，请重新解析链接');d.accept()
-  row=QHBoxLayout();l.addLayout(row);row.addWidget(btn('清除缓存',clear));row.addWidget(btn('检查更新',lambda:(d.accept(),self.check_update(True))))
+  row=QHBoxLayout();l.addLayout(row);row.addWidget(btn('清除缓存',clear));row.addWidget(btn('索引迁移',lambda:(d.accept(),self.move_index())));row.addWidget(btn('检查更新',lambda:(d.accept(),self.check_update(True))))
   def apply():
    enabled=toggles['persistentSearch'].isChecked()
    if enabled!=self.pref('persistentSearch'):
@@ -265,16 +323,22 @@ class Features:
    for k,c in toggles.items():self.prefs.setValue(k,c.isChecked())
    core.DIRECT=self.pref('direct');self.set_theme(list(THEMES)[themes.currentIndex()]);d.accept()
   l.addWidget(btn('保存设置',apply));d.exec();d.deleteLater()
- def upgrade(self):
+ def upgrade(self,direct=False):
   if self.busy or self.draining:return self.status('请先暂停队列并等待任务结束')
   tag=self.new_version
-  if not message(self,'安装更新',f'下载并校验 v{tag}，在旁边新建版本目录并启动，保留旧版和配置。',True,'下载并安装'):return
-  if self.busy:return
+  if not direct and not message(self,'安装更新',f'下载并校验 v{tag}，在旁边新建版本目录并启动，保留旧版和配置。',True,'下载并安装'):return
+  private=getattr(getattr(self.mobile,'private',None),'w',None)
+  if self.busy or self.draining or (private and (private.busy or private.draining)):
+   return self.status('请等待电脑和手机任务结束后再更新')
+  self.versionBtn.setEnabled(False);self.versionBtn.setText('  更新中…')
+  def failed():
+   self.installing=False;self.new_version=''
+   self.versionBtn.setEnabled(True);self.versionBtn.setText('  检查更新')
   self.installing=True;self.draining=False;self.status('正在下载和校验新版…')
   def done(exe):
    self.installing=False
    env=os.environ.copy();env['PYINSTALLER_RESET_ENVIRONMENT']='1'
    try:subprocess.Popen([str(exe),'--after-update'],cwd=exe.parent,env=env)
-   except OSError:self.status('新版已安装，请从新目录启动');return
+   except OSError:failed();self.status('新版已安装，请从新目录启动');return
    self.close()
-  self.run(lambda:updates.install(tag,self.stop.is_set),done,lambda:setattr(self,'installing',False))
+  self.run(lambda:updates.install(tag,self.stop.is_set),done,failed)

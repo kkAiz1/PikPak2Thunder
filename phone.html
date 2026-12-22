@@ -243,7 +243,14 @@ html[data-theme=finance] input[type=checkbox]:checked:before{border-color:#11192
 html[data-theme=clay] .dark:enabled{color:#602740}
 html[data-theme=pond] #pick{background:#11cf63;color:#032413}
 html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,transparent 1.4px) 0 0/9px 9px,var(--base)}
-</style><header><div id="mark" data-i="swap"></div><div class="grow"><h1>PikPak2Thunder</h1><small id="account">正在连接电脑…</small></div><button id="theme" aria-label="切换主题">极光玻璃</button><button id="exit" class="plain">断开</button></header>
+</style><header><div id="mark" data-i="swap"></div><div class="grow"><h1>PikPak2Thunder</h1><small id="account">正在连接电脑…</small></div><button id="theme" aria-label="切换主题">极光玻璃</button><button id="exit" class="plain">退出</button></header>
+<section id="reconnect" hidden><strong>恢复手机登录</strong>
+<p id="connectionHint">请先确认电脑程序和 Tailscale 在线。可重试原配对，或使用提前保存的备用码。</p>
+<form id="recoveryForm"><label class="field"><input type="password" autocomplete="off" autocapitalize="none" spellcheck="false" id="recoveryCode" placeholder="输入一次性备用码"></label>
+<div class="line" style="margin-top:12px"><button type="button" id="recheck">重新连接</button><button class="dark grow" type="submit">使用备用码</button></div></form></section>
+<dialog id="backupDialog"><strong>一次性备用码</strong><p>仅可使用一次，30 天有效。请存入密码管理器，勿发送给他人。</p>
+<label class="field"><input id="newCode" readonly style="user-select:all;font-family:monospace"></label>
+<div class="line" style="margin-top:14px"><button id="copyBackup">复制</button><button class="grow dark" id="backupDone">已保存</button></div></dialog>
 <details style="margin:12px 0"><summary id="modeLabel">独立记录 · 不与电脑同步</summary>
 <label style="display:flex;align-items:center;gap:10px;padding:12px 0"><input type="checkbox" id="recordSync">与电脑同步记录</label>
 <small>关闭时，收藏只存此浏览器。手机队列和结果仅在电脑程序运行期间保留，配对手机共用。电脑仍处理请求，迅雷文件仍可见。切换不会迁移或删除旧记录。</small>
@@ -260,7 +267,11 @@ html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,trans
 <small style="display:block;margin:6px 0">空格或逗号分词。排除任一词，整夹转存也生效。</small>
 <div class="line" style="justify-content:space-between;flex-wrap:wrap;gap:4px"><select id="matchMode" aria-label="匹配模式"><option>全部匹配</option><option>任一匹配</option></select><button id="rangeBtn" class="plain">文件大小</button><button id="wordsBtn" class="plain">排除词库</button></div><div id="sortBar" class="line"><select id="sort" aria-label="文件排序"><option>默认顺序</option><option>名称升序</option><option>名称降序</option><option>大小升序</option><option>大小降序</option><option>文件类型</option></select><button id="enqueue" class="plain">加入队列</button><button id="queue" class="plain">任务队列</button></div><div class="line" id="trail"><select id="kind" title="重复副本按 GCID 和大小识别" aria-label="文件类型"><option>全部类型</option><option>文件夹</option><option>视频</option><option>图片</option><option>音频</option><option>文档</option><option>压缩包</option><option>字幕</option><option>其他</option><option>重复副本</option></select><button id="back" class="plain">‹ 返回</button><span class="grow" id="here">全部文件</span><button id="all" class="plain">全选</button><button class="plain" id="none">清空</button></div>
 <progress id="scanProgress" hidden style="width:100%;height:6px" max="100"></progress><div class="line"><small class="grow" id="note"></small><button id="pause" class="plain" hidden>暂停</button></div></div>
-<div id="metrics" hidden style="padding:10px 0;line-height:1.8"><strong id="rate"></strong><div id="counts"></div><small id="volumes"></small></div><select id="outcome" aria-label="筛选结果" hidden><option>全部结果</option><option>成功</option><option>失败</option><option>跳过</option></select><div id="actions" class="line" hidden><b class="grow" id="qty"></b><button id="csv">导出</button><button id="clear">清除记录</button></div>
+<div id="archiveTools" hidden style="margin-bottom:10px"><button id="archiveShow">查看加密留档</button> <small>仅手机独立模式可见。此批记录加密保存在电脑，清空当前列表不会删除留档。</small></div>
+<dialog id="archiveDialog" style="width:min(94vw,540px);max-height:85dvh;overflow:auto"><div class="line"><strong class="grow">转存留档</strong><button id="archiveClose">关闭</button></div>
+<div class="line" style="margin:10px 0"><select id="archiveMode"><option>重试结果</option><option>原始记录</option></select><button id="archiveDelete" class="plain">删除留档</button></div>
+<small id="archiveCount"></small><div id="archiveRows"></div><button id="archiveMore">显示更多</button></dialog>
+<div id="metrics"  hidden style="padding:10px 0;line-height:1.8"><strong id="rate"></strong><div id="counts"></div><small id="volumes"></small></div><select id="outcome" aria-label="筛选结果" hidden><option>全部结果</option><option>成功</option><option>失败</option><option>跳过</option><option>未提交</option><option>未命中</option><option>待确认</option></select><div id="actions" class="line" hidden><b class="grow" id="qty"></b><button id="csv">导出</button><button id="clear">清除记录</button></div>
 <button id="retry" class="dark" style="width:100%;margin:12px 0" hidden>重试失败及未处理</button>
 <button id="retrySearch" hidden>重试搜索</button><div id="list"></div><div id="empty"><svg aria-hidden="true" class="mascot" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 118"><defs>
 <linearGradient id="pastel-a" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#ffd2dc"/><stop offset=".24" stop-color="#ff98b7"/><stop offset=".87" stop-color="#f46597"/><stop offset="1" stop-color="#db5386"/></linearGradient>
@@ -294,6 +305,9 @@ html[data-theme=riso] body:before{background:radial-gradient(#ff48b033 1px,trans
 <dialog id="themeChoice"><strong>界面主题</strong><button id="auroraBtn" style="--sw:linear-gradient(140deg,#9377ff,#23c394)">极光玻璃</button><button id="clayBtn" style="--sw:linear-gradient(140deg,#ffa6bd,#adbbef)">黏土拟物</button><button id="risoBtn" style="--sw:linear-gradient(140deg,#ff48b0,#0875ab)">孔版印刷</button><button id="financeBtn" style="--sw:linear-gradient(140deg,#087aba,#653aff)">暗夜金融</button><button id="dispatchBtn" style="--sw:linear-gradient(140deg,#080808,#505050)">极简调度台</button><button id="kangarooBtn" style="--sw:linear-gradient(140deg,#ffd100,#ffbc00)">袋鼠设计</button><button id="pondBtn" style="--sw:linear-gradient(140deg,#202020,#00b956)">闲鱼鱼塘</button><hr><label><input id="dense" type="checkbox">紧凑显示</label><label><input id="warm" type="checkbox">后台预加载</label>
 <label><input type="checkbox" id="persist">持久化搜索索引</label>
 <small>下次解析生效。开启后普通索引在电脑加密保存 24 小时。指定的电脑预建索引始终优先复用。关闭将清除此模式的手机索引。</small>
+<hr><strong>长期登录</strong>
+<small>配对后自动续期。出门前可生成一次性备用码，单独保存在密码管理器中。有效期 30 天。</small>
+<button id="makeBackup">生成一次性备用码</button>
 <button id="forgetIndex">清除手机索引</button>
 <button id="themeDone"  class="plain">完成</button></dialog><dialog id="ranges"><h3>文件大小</h3><small>包含上下限，留空不限。启用后只显示文件。</small>
 <div class="line"><label class="field grow"><input id="minSize" inputmode="decimal" placeholder="最小" aria-label="最小值"></label><label class="field grow"><input id="maxSize" inputmode="decimal" placeholder="最大" aria-label="最大值"></label><select id="units" aria-label="单位"><option>MiB</option><option>GiB</option></select></div>
@@ -355,10 +369,14 @@ $('persist').onchange=async()=>{
  localStorage[indexKey]=on?'1':'0'
 }
 $('forgetIndex').onclick=async()=>{await api('forgetIndex');toast('索引已清除，重新解析可刷新目录')}
-const scanned=location.hash.slice(1)
-let key=(/^[A-Za-z0-9_-]{43}$/.test(scanned)?scanned:localStorage.pair)||''
+const scanned=location.hash.slice(1) || sessionStorage.pendingPair || ''
+const cookieLogin='cookie'
+let key=(/^[A-Za-z0-9_-]{43}$/.test(scanned)?scanned:localStorage.pair)||cookieLogin
+let authFailures=0,offline=0,pollTimer,polling=false
+window.addEventListener('storage',e=>{if(e.key==='loginChanged')location.reload()})
 let disconnected=false
 window.addEventListener('storage',e=>{if(e.key==='pair'&&e.newValue!==key)location.reload()})
+if(/^[A-Za-z0-9_-]{43}$/.test(scanned))sessionStorage.pendingPair=scanned
 history.replaceState(null,'','/')
 let timer,ver='',items=[],selected=new Set(),path='/',state={},records=[],result=false,limit=100,reading=false,visible=[],loading=false
 function toast(msg){txt('toast',msg);show('toast',true);clearTimeout(timer);timer=setTimeout(()=>show('toast',false),4200)}
@@ -371,7 +389,7 @@ async function api(op,data={}){
  for(let n=0;n<attempts;n++){
   if(disconnected||sent!==key)throw Error('配对已更改')
   try{
-   res=await fetch('/api/records',{method:'POST',headers:{Authorization:'Bearer '+sent,'Content-Type':'application/json'},body:payload})
+   res=await fetch('/api/records',{method:'POST',credentials:'same-origin',headers:{...(sent===cookieLogin?{}:{Authorization:'Bearer '+sent}),'Content-Type':'application/json'},body:payload})
    if(res.status>=500)throw Error()
    v=await res.json()
    break
@@ -381,17 +399,22 @@ async function api(op,data={}){
   }
  }
  if(disconnected||sent!==key)throw Error('配对已更改')
- if(res.status===401){
+ if(res.status===401&&v.pairRequired){
+  if(localStorage.pair===sent&&sessionStorage.pendingPair===sent)delete sessionStorage.pendingPair
   if(localStorage.pair&&localStorage.pair!==sent){key=localStorage.pair;return api(op,data)}
-  key='';txt('account','配对失效，请重新扫码')
+  authFailures++
+  if(authFailures>=2||sent===cookieLogin){show('reconnect',true);txt('account','等待恢复登录')}
+  throw Error('登录未确认，正在重试原配对')
  }
  if(v.error)throw Error(v.error)
  if(!res.ok)throw Error('请刷新手机页面后重试')
- if(localStorage.pair!==key)localStorage.pair=key;return v
+ delete sessionStorage.pendingPair;authFailures=0;offline=0;show('reconnect',false)
+ if(key!==cookieLogin&&localStorage.pair!==key)localStorage.pair=key
+ return v
 }
 window.onunhandledrejection=e=>toast(e.reason.message)
 function stats(){
- show('metrics',result)
+ show('metrics',result);show('archiveTools',result&&!!state.archive&&!syncRecords)
  if(result&&state.metrics){
   const s=state.metrics,n=s.ok+s.failed,h=state.lifetime
   txt('rate','本批成功率 '+(n?(100*s.ok/n).toFixed(1)+'%':'—')+' · 新增 '+size(s.bytes))
@@ -456,7 +479,9 @@ function render(){
  let q=bounds||norm($('q').value)||(path==='/'&&norm($('exclude').value))
  show('outcome',result)
  const group=t=>['已校验','目录已就绪'].includes(t)?'成功':['重复已跳过','已存在'].includes(t)?'跳过':'失败'
- visible=result?records.filter(x=>!$('outcome').selectedIndex||group(x[0])===$('outcome').value).reverse():items.slice()
+ const mode=$('outcome').value
+ const acceptsStatus=t=>mode==='未提交'?t.startsWith('未提交')||t==='未处理':mode==='未命中'?t.includes('未命中'):mode==='待确认'?/未确认|核验失败|校验异常/.test(t):!$('outcome').selectedIndex||group(t)===mode
+ visible=result?records.filter(x=>acceptsStatus(x[0])).reverse():items.slice()
  if(!result&&matchTotal===null&&$('sort').selectedIndex){
   let k=$('sort').selectedIndex,cmp=new Intl.Collator('zh',{numeric:true})
   visible.sort((a,b)=>Number(b[2])-Number(a[2])||([2,4].includes(k)?-1:1)*((k===5?cmp.compare(a[1].split('.').pop(),b[1].split('.').pop()):k>2?a[3]-b[3]:0)||cmp.compare(a[1],b[1])))
@@ -516,16 +541,66 @@ async function refresh(){
  let seq=++revision,start=records.length,v=await api('state',{start})
  if(seq!==revision)return
  if(state.batch!==v.batch||v.total<records.length){records=[];if(v.total&&start){v=await api('state',{start:0});if(seq!==revision)return}}
+ if(state.instance&&v.instance&&state.instance!==v.instance){
+  ver='';scope='';cursor=0;items=[];selected.clear();matchTotal=null;reading=false;path='/';clearTimeout(nextPage)
+  txt('note','电脑端已重启并恢复登录，请重新解析分享。');render()
+ }
  let changed=records.length!==v.total||state.batch!==v.batch
  state=v;records.push(...v.rows);txt('account',v.account);stats()
  if(result&&changed)render()
 }
 async function poll(){
- if(!key){txt('account','请扫描电脑端「手机访问」二维码');return}
- try{await refresh();if(!ver&&!loading){let meta=await api('page',{start:0});if(meta.ver)await page()}}catch(e){if(key)txt('account','连接中断，正在重试…')}
- setTimeout(poll,1800)
+ if(disconnected||polling)return
+ clearTimeout(pollTimer);polling=true
+ try{
+  await refresh()
+  if(!ver&&!loading){let meta=await api('page',{start:0});if(meta.ver)await page()}
+ }catch(e){
+  offline++
+  if(!authFailures)txt('account','连接中断，正在重试…')
+  if(offline>=3)show('reconnect',true)
+ }finally{
+  polling=false
+  if(!disconnected)pollTimer=setTimeout(poll,Math.min(15000,1800*2**Math.min(offline,3)))
+ }
 }
-$('exit').onclick=()=>{disconnected=true;key='';delete localStorage.pair;location.reload()}
+window.addEventListener('online',poll)
+window.addEventListener('pageshow',poll)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
+$('recheck').onclick=poll
+async function sessionRequest(name,proof){
+ const res=await fetch('/api/'+name,{method:'POST',credentials:'same-origin',headers:proof?{Authorization:proof}:{}})
+ if(!res.ok)throw Error(res.status===401?'备用码无效、已用或已过期，请检查配对':'手机服务暂不可用，请稍后重试')
+ return res.json()
+}
+$('makeBackup').onclick=async()=>{
+ const b=$('makeBackup');b.disabled=true
+ try{
+  $('copyBackup').textContent='复制'
+  const v=await sessionRequest('backup',key===cookieLogin?'':'Bearer '+key)
+  $('themeChoice').close();$('newCode').value=v.code;$('backupDialog').showModal()
+ }finally{b.disabled=false}
+}
+$('backupDialog').onclose=()=>{$('newCode').value=''}
+$('backupDone').onclick=()=>$('backupDialog').close()
+$('copyBackup').onclick=async()=>{try{await navigator.clipboard.writeText($('newCode').value);$('copyBackup').textContent='已复制'}catch(e){$('newCode').select()}}
+$('recoveryForm').onsubmit=async e=>{
+ e.preventDefault()
+ const code=$('recoveryCode').value.trim()
+ if(!/^[A-Za-z0-9_-]{32}$/.test(code)){txt('connectionHint','请输入完整的 32 位备用码');return}
+ const btn=e.target.querySelector('button[type=submit]');btn.disabled=true
+ try{
+  await sessionRequest('recover','Recovery '+code)
+  $('recoveryCode').value='';key=cookieLogin;delete sessionStorage.pendingPair;delete localStorage.pair
+  localStorage.loginChanged=String(Date.now());location.reload()
+ }catch(err){txt('connectionHint',err.message)}finally{btn.disabled=false}
+}
+$('exit').onclick=async()=>{
+ if(!await ask('退出会清除此浏览器的登录状态。仅关闭网页即可保留长期登录。确定退出？'))return
+ disconnected=true;clearTimeout(pollTimer)
+ try{await sessionRequest('logout','')}catch(e){disconnected=false;poll();return toast('退出未完成，请联网后重试')}
+ key='';delete sessionStorage.pendingPair;delete localStorage.pair;localStorage.loginChanged=String(Date.now());location.reload()
+}
 $('parse').onclick=async()=>{
  loading=true;stats();clearTimeout(debounce);txt('note','正在解析分享…')
  try{await api('load',{persist:$('persist').checked,preload:$('warm').checked,url:$('url').value.trim()});await page()}catch(e){txt('note',e.message)}finally{loading=false;stats()}
@@ -646,6 +721,31 @@ $('pick').onclick=()=>dirs('/稍后看');$('up').onclick=()=>dirs(dir==='/稍后
 $('cancel').onclick=()=>$('picker').close();$('choose').onclick=()=>{$('path').value=dir;$('custom').value='';$('picker').close()}
 $('sort').selectedIndex=Number(localStorage.sortMode||0)
 $('sort').onchange=()=>{localStorage.sortMode=$('sort').selectedIndex;if(matchTotal!==null){limit=100;page().catch(pageError)}else render()}
+let archiveSeq=0
+async function readArchive(reset){
+ const list=$('archiveRows'),seq=++archiveSeq
+ if(reset)list.replaceChildren()
+ const v=await api('archive',{original:!!$('archiveMode').selectedIndex,start:list.childElementCount})
+ if(seq!==archiveSeq)return
+ for(const [status,name,,n] of v.rows){
+  const row=document.createElement('div'),desc=document.createElement('small')
+  row.style.cssText='padding:10px 0;border-bottom:1px solid #8884;overflow-wrap:anywhere'
+  row.textContent=name;desc.textContent=status.split('：')[0]+' · '+size(n);row.append(desc);list.append(row)
+ }
+ txt('archiveCount','已显示 '+list.childElementCount+' / '+v.total+' 项')
+ show('archiveMore',list.childElementCount<v.total)
+}
+$('archiveShow').onclick=()=>{$('archiveDialog').showModal();readArchive(true)}
+$('archiveClose').onclick=()=>$('archiveDialog').close()
+$('archiveMode').onchange=()=>readArchive(true)
+$('archiveMore').onclick=()=>readArchive(false)
+$('archiveDialog').onclose=()=>{archiveSeq++;$('archiveRows').replaceChildren()}
+$('archiveDelete').onclick=async()=>{
+ $('archiveDialog').close()
+ if(await ask('删除此批原始记录和重试留档？当前结果和云盘文件会保留。')){
+  await api('archive',{remove:true});await refresh()
+ }
+}
 $('outcome').onchange=render
 $('enqueue').onclick=async()=>{
  if(!selected.size)return toast('请先选择项目')

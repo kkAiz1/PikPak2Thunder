@@ -1,3 +1,4 @@
+from mobile_sessions import Sessions
 from core import *
 from panels import Panel,message
 from jobs import pairing
@@ -6,7 +7,7 @@ from batch import under
 from extras import KINDS,accepts,mark
 from concurrent.futures import Future
 from secrets import token_urlsafe,compare_digest
-from PyQt6.QtWidgets import QDialog,QVBoxLayout,QLabel,QPushButton,QApplication
+from PyQt6.QtWidgets import QCheckBox,QDialog,QVBoxLayout,QLabel,QPushButton,QApplication
 from PyQt6.QtCore import Qt,QTimer
 from PyQt6.QtGui import QPixmap
 import qrcode,io,unicodedata
@@ -18,7 +19,7 @@ def ts(*args):
 
 class Mobile:
  def __init__(self,w,scan):
-  self.w=w;self.scan=scan
+  self.w=w;self.scan=scan;self.run_id=token_urlsafe(12)
   self.key=token_urlsafe(32);self.lock=threading.RLock();self.seen_hash=set();self.folders=0;self.progress=0
   self.ver='';self.items={};self.index=[];self.by_path={};self.note='';self.complete=False
   self.abort=threading.Event();self.reading=False;self.sending=False
@@ -31,7 +32,11 @@ class Mobile:
   worker.favs=None
   self.private=worker.mobile=Mobile(worker,self.scan)
   self.private.desktop=self.w
+  import recovered
+  try:recovered.restore(worker)
+  except Exception:worker.status('加密记录暂时无法恢复，原文件已保留')
  def dispatch(self,d):
+  need(not getattr(self.w,'installing',False),'电脑正在更新，请稍后重连')
   if d.get('sync') is True:return self.api(d)
   need(d.get('op')!='favorites','请刷新手机页面后使用本机收藏')
   return self.private.api(d)
@@ -74,11 +79,25 @@ class Mobile:
    return self.gui(manage)
   if op=='favorites':
    return dict(entries=w.favs.edit(d.get('action','list'),d.get('url',''),d.get('name','')))
+  if op=='archive' and scope=='private':
+   import recovered
+   from jobs import unseal
+   need(recovered.path.exists(),'未找到已保存记录')
+   if d.get('remove') is True:
+    need(not w.busy,'请等待本批任务结束')
+    recovered.path.unlink()
+    if getattr(w.work,'recovered',False):w.work.recovered=False
+    return {}
+   saved=unseal(recovered.path.read_bytes())
+   start=max(0,int(d.get('start',0)))
+   rows=saved['original'] if d.get('original') else saved['latest']
+   return dict(total=len(rows),rows=rows[start:start+100])
   if op=='state':
    def state():
     start=max(0,int(d.get('start',0)))
     owner=getattr(self,"desktop",w)
-    return dict(metrics=w.metrics.copy(),lifetime=w.lifetime.copy(),account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
+    import recovered
+    return dict(archive=scope=='private' and recovered.path.exists(),instance=self.run_id,metrics=w.metrics.copy(),lifetime=w.lifetime.copy(),account=owner.account.text(),update=owner.update_status,busy=w.busy,task=w.transferring,
      message=w.msg.text() if w.transferring or w.rows else '',summary=w.summary.text() if w.transferring else '',
      retry=bool(not w.busy and w.work and w.work.pending()),rename=sorted(w.work.rename) if not w.busy and w.work else [],total=len(w.rows),rows=w.rows[start:start+500],batch=w.batch)
    return self.gui(state)
@@ -231,6 +250,7 @@ class Mobile:
    self.gui(begin);return {}
  def start(self):
   app=self
+  sessions=Sessions(HOME.parent/'mobile-sessions.dpapi')
   html=Path(__file__).with_name('phone.html').read_bytes()
   class Handler(http.server.BaseHTTPRequestHandler):
    def log_message(self,*args):pass
@@ -238,6 +258,7 @@ class Mobile:
    def reply(self,data,status=200):
     payload=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     self.send_response(status)
+    if getattr(self,"issued",None):self.send_header("Set-Cookie",self.issued)
     self.send_header('Content-Length',str(len(payload)))
     self.send_header('Content-Type',('text/html' if isinstance(data,bytes) else 'application/json')+'; charset=utf-8')
     self.send_header('Cache-Control','no-store')
@@ -251,11 +272,14 @@ class Mobile:
    def do_POST(self):
     if self.path=='/api':
      return self.reply({'error':'手机页面版本过旧，请刷新网页后再试，无需撤销配对'},409)
-    if self.path!='/api/records':return self.reply({'error':'请刷新手机网页'},404)
+    if self.path not in ('/api/records','/api/logout','/api/recover','/api/backup'):return self.reply({'error':'请刷新手机网页'},404)
     if self.headers.get('Host')!=app.host or self.headers.get('Origin')!='https://'+app.host:
      return self.reply({'error':'访问地址不匹配，请从 Tailscale 原地址重新打开'},403)
-    if not compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+app.key).encode()):
-     return self.reply({'error':'配对凭据无效，请重新扫码'},401)
+    try:
+     result,self.issued=sessions.authorize(app.key,self.headers,self.path)
+    except Exception:return self.reply({'error':'电脑端暂时无法读取登录状态，请稍后重试'},503)
+    if result is None:return self.reply({'error':'请使用备用码或扫码配对','pairRequired':True},401)
+    if self.path!='/api/records':return self.reply(result)
     try:
      n=int(self.headers['Content-Length']);need(0<n<=4000000,'请分批选择')
      data=app.dispatch(json.loads(self.rfile.read(n)))
@@ -310,7 +334,10 @@ class Mobile:
   v.addWidget(QLabel('手机连接同一 Tailscale 网络后，用相机扫码'))
   qr=QLabel();qr.setAlignment(Qt.AlignmentFlag.AlignCenter);v.addWidget(qr)
   status=QLabel();status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);v.addWidget(status)
-  v.addWidget(QLabel('长期配对 · 请勿分享二维码。换码可撤销全部手机。'))
+  v.addWidget(QLabel('长期配对 · 手机可在主题菜单生成一次性备用码。\n撤销配对会同时作废所有备用码。'))
+  stay=QCheckBox('点击主窗口 × 后留在托盘，保持手机访问')
+  stay.setChecked(self.w.pref('trayOnClose'))
+  stay.toggled.connect(lambda yes:self.w.prefs.setValue('trayOnClose',yes));v.addWidget(stay)
   retry=QPushButton('重新连接 · 保留配对');v.addWidget(retry)
   b=QPushButton('撤销全部配对并更换二维码');v.addWidget(b)
   last=None

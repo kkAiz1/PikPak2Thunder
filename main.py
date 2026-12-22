@@ -1,6 +1,6 @@
 import skins
 from core import *
-from features import Features,THEMES,SORTS,FileItem,category
+from features import status_visible,Features,THEMES,SORTS,FileItem,category
 from panels import Panel,TextDialog,Files,message,plate,Selection,Field,light,clay,soft_shadow
 from extras import Favorites,VERSION,RELEASE,latest,KINDS,accepts,mark
 from batch import Batch,ROOT,under
@@ -487,7 +487,7 @@ class FilterMenu(QComboBox):
   if skins.current():skins.surface(p,self.rect(),'field',focus=self.hasFocus())
   elif light():clay(p,QRectF(self.rect()).adjusted(1,1,-1,-1),('#f0f3ff','#d4defe','#b6c6f1'),17)
   else:plate(p,self.rect(),17,QColor(255,255,255,40 if self.underMouse() else 22),QColor(255,255,255,42));p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(Qt.PenStyle.NoPen)
-  p.setPen(QColor(skins.tint('#5e3c72','ink') if light() else '#f3f3ff'));p.drawText(self.rect().adjusted(14,0,-22,0),Qt.AlignmentFlag.AlignVCenter,self.fontMetrics().elidedText(self.currentText(),Qt.TextElideMode.ElideRight,75))
+  p.setPen(QColor(skins.tint('#5e3c72','ink') if light() else '#f3f3ff'));p.drawText(self.rect().adjusted(14,0,-22,0),Qt.AlignmentFlag.AlignVCenter,self.fontMetrics().elidedText(self.currentText(),Qt.TextElideMode.ElideRight,self.width()-40))
   p.setPen(QPen(QColor(skins.tint('#674566','ink') if light() else '#e5e8f9'),1.7,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
   if self.popupWindow:p.translate(0,36);p.scale(1,-1)
   p.drawPolyline(QPolygonF([QPointF(90,16),QPointF(95,21),QPointF(100,16)]));p.end()
@@ -626,7 +626,7 @@ class Main(Features,QWidget):
   self.heading=label('分享目录','font-size:28px;font-weight:700;');h.addWidget(self.heading);h.addStretch()
   self.account=button('迅雷 · 未连接',self.account_refresh,'person','account')
   self.account.setToolTip('点击刷新迅雷连接状态');h.addWidget(self.account);h.addSpacing(10)
-  for k,title,fn in [('min','最小化',self.showMinimized),('max','最大化',self.toggle_max),('close','关闭',self.close)]:
+  for k,title,fn in [('min','最小化',self.showMinimized),('max','最大化',self.toggle_max),('close','关闭',self.close_window)]:
    b=button('',fn,k,'win');b.setFixedSize(30,30);b.setToolTip(title);b.setAccessibleName(title);h.addWidget(b)
    if k=='max':self.maxbtn=b
   self.form=QWidget();l.addWidget(self.form);v=box(self.form,True,10)
@@ -658,7 +658,7 @@ class Main(Features,QWidget):
   self.modeBox.setToolTip('多个搜索词同时命中，或命中其中任意一个。排除词始终命中任一即排除。')
   self.bounds=None;self.range_input=('','',0);self.any_word=False;self.last_bounds=None
   self.sizeBtn=button('文件大小',self.size_dialog,None,'flat');row.addWidget(self.sizeBtn)
-  self.outcome=FilterMenu();self.outcome.setFixedSize(116,36);self.outcome.addItems(['全部结果','成功','失败','跳过']);row.addWidget(self.outcome)
+  self.outcome=FilterMenu();self.outcome.setFixedSize(116,36);self.outcome.addItems(['全部结果','成功','失败','跳过','未提交','未命中','待确认']);row.addWidget(self.outcome)
   self.find=SearchField();self.find.setPlaceholderText('名称需包含全部关键词')
   self.exclude=SearchField();self.exclude.setObjectName('exclude');self.excluded=()
   self.exclude.setPlaceholderText('文件名或上级目录，任一词匹配')
@@ -689,7 +689,7 @@ class Main(Features,QWidget):
   self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
   self.fade.valueChanged.connect(lambda x:self.stack.graphicsEffect().setOpacity(x) if self.stack.graphicsEffect() else None)
   self.fade.finished.connect(lambda:self.stack.setGraphicsEffect(None))
-  self.src=tree(['名称','类型','大小']);self.log=tree(['名称','大小','状态']);self.log.setRootIsDecorated(False);self.log.setColumnWidth(2,300)
+  self.src=tree(['名称','类型','大小']);self.log=tree(['名称','大小','状态']);self.log.setRootIsDecorated(False);self.log.setColumnWidth(2,315)
   self.src.itemExpanded.connect(self.expand);self.src.itemChanged.connect(self.changed)
   self.stack.addWidget(self.src);self.stack.addWidget(self.log)
   self.blank=QWidget();v=box(self.blank,True,5);v.setContentsMargins(0,0,0,6);v.addStretch()
@@ -810,17 +810,17 @@ class Main(Features,QWidget):
  def check_update(self,manual=False):
   if not manual and not self.pref('updates',True):return
   if self.new_version:
-   if manual:self.upgrade()
+   if manual:self.upgrade(True)
    return
   if self.checking:return
   self.checking=True;self.versionBtn.setText('  检查中…')
   def finish(v):
    self.checking=False;self.new_version=v or ''
    self.update_status='有新版 v'+v if v else ('检查失败，稍后重试' if v is None else '已是最新正式版')
-   self.versionBtn.setText('  有新版 v'+v if v else '  检查更新')
+   self.versionBtn.setText('  立即更新' if v else '  检查更新')
    self.versionBtn.setToolTip('当前 v'+VERSION+' · '+self.update_status)
    if manual and v:self.upgrade()
-   elif manual:message(self,'检查更新','基于 v'+VERSION+' · '+self.update_status+('，点击「有新版」查看发布页' if v else ''))
+   elif manual:message(self,'检查更新','基于 v'+VERSION+' · '+self.update_status)
   def worker():
    try:v=latest()
    except Exception:v=None
@@ -930,6 +930,10 @@ class Main(Features,QWidget):
   self.msg.setText(s);self.msg.setToolTip(s)
  def cancel(self):
   self.draining=False;self.after_scan=False;self.stop.set();self.status('正在停止目录扫描…' if self.scanning else '正在停止，等待当前批次核对完成…')
+ def close_window(self):
+  if self.pref('trayOnClose') and QSystemTrayIcon.isSystemTrayAvailable():
+   self.hide()
+  else:self.close()
  def closeEvent(self,e):
   self.bg.set()
   if self.busy:self.waitclose=True;self.cancel();e.ignore()
@@ -1172,7 +1176,7 @@ class Main(Features,QWidget):
   if self.busy:return
   d=Panel(self);d.setWindowTitle('迅雷授权迁移');d.setMinimumWidth(510)
   l=box(d,True,12,22)
-  text=('便携版 OpenList · 本机 15244' if installed() else '首次使用 · 可直接导入加密备份')
+  text='独立 OpenList · 本机 5244' if external_home() else ('便携版 OpenList · 本机 15244' if installed() else '首次使用 · 可直接导入加密备份')
   l.addWidget(label(text,'font-weight:bold;font-size:17px'))
   l.addWidget(label('备份包含迅雷账号、密码、设备信息和挂载参数。\n请将口令和备份分开保管，不要在聊天中发送。\n新设备可能仍需短信验证。','color:#80516d' if light() else 'color:#dadee8'))
   def choose(which):
@@ -1285,10 +1289,13 @@ class Main(Features,QWidget):
    self.measure(s,f["size"],replay)
    name=f['name'];self.rows.append((s,name,path[3:] or '/',f['size'],f['hash']))
    item=QTreeWidgetItem(self.log,[name,size(f['size']),s]);item.setToolTip(0,path+'/'+name);item.setToolTip(2,s)
-   self.tint(item);item.setHidden(self.outcome.currentIndex()>0 and category(s)!=self.outcome.currentText())
+   if f.get('original_name'):item.setToolTip(0,'原名：'+f['original_name']+'\n目标：'+path+'/'+name)
+   if not replay and getattr(work,'recovered',False):work.changes.append((path,f,s))
+   self.tint(item);item.setHidden(not status_visible(s,self.outcome.currentText()))
    if f.get('_duplicate'):item.setToolTip(2,'已存在于 '+f['_duplicate'])
    self.stack.setCurrentIndex(1) if self.tabs[1].isChecked() else None;self.log.scrollToItem(item);self.progress.setValue(len(self.rows)-offset)
    self.summary.setText(f'已处理 {len(self.rows)-offset} / {self.progress.maximum()}')
+  if getattr(work,'recovered',False):work.changes=[]
   for previous in work.finished:record(*previous,replay=True)
   offset=len(self.rows)
   def job():
@@ -1300,6 +1307,10 @@ class Main(Features,QWidget):
    if hasattr(work,'jid'):work.checkpoint=checkpoint
    return work.run(self.stop.is_set,lambda n:self.invoke.emit(lambda:progress(n)),lambda *args:self.invoke.emit(lambda:record(*args)),Cloud)
   def done(n):
+   if getattr(work,'recovered',False):
+    import recovered
+    try:recovered.save(work)
+    except Exception:self.status('无法更新加密记录，已保留原记录')
    self.save_totals();self.update_stats()
    pending=work.pending()
    if hasattr(work,'jid'):
@@ -1312,6 +1323,10 @@ class Main(Features,QWidget):
    self.status(('含敏感词的目录可点击「改名并重试」  ·  ' if work.rename else '')+'    '.join(f'{k} {v}' for k,v in counts.items()))
    self.result_actions()
   def failed():
+   if getattr(work,'recovered',False):
+    import recovered
+    try:recovered.save(work)
+    except Exception:self.status('无法更新加密记录，已保留原记录')
    self.save_totals();self.update_stats()
    self.draining=False
    if hasattr(work,'jid'):self.jobs.sql("UPDATE jobs SET status='已中断' WHERE id=?",work.jid)
@@ -1391,7 +1406,10 @@ if __name__=='__main__':
   w.open_jobs()
   w.mobile=Mobile(w,scan)
   w.mobile.setup_isolation()
-  w.mobile.persist()
+  try:w.mobile.persist()
+  except Exception:
+   message(w,'手机配对','无法读取原配对文件。已保留文件并暂停手机服务，请检查 Windows 用户和文件权限。')
+   w.mobile.closed.set();w.mobile.info='原配对文件暂时无法读取，已保留。'
   a.aboutToQuit.connect(w.mobile.close)
   threading.Thread(target=w.mobile.start,daemon=True).start()
   w.show()

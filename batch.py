@@ -23,7 +23,7 @@ class Batch:
   for f in choices:
    need(not blocked(f["name"],self.excluded),"选中项已被排除，请重新勾选")
    if f['folder']:
-    path=base if len(choices)==1 and base!=ROOT else base+'/'+clean(f['name'])
+    path=base if len(choices)==1 and base!=ROOT else base+'/'+safe_name(f['name'])
     self.unread.append((path,f))
    else:
     need(custom or destination.strip(),'请填写单个文件的保存位置')
@@ -56,7 +56,12 @@ class Batch:
     need(f['id'] not in seen,'检测到重复目录')
     seen.add(f['id'])
     children=[item for item in self.share.ls(f['id']) if not blocked(item['name'],self.excluded)]
-    folders=[(p+'/'+clean(x['name']),x) for x in children if x['folder']]
+    folders=[]
+    for x in children:
+     if not x['folder']:continue
+     try:folder_name=safe_name(x['name'])
+     except Problem:folder_name='未命名-'+hashlib.sha256(x['id'].encode()).hexdigest()[:10]
+     folders.append((p+'/'+folder_name,x))
     self.todo.setdefault(p,[]).extend(x for x in children if not x['folder'])
     pending.extend(folders)
     if hasattr(self,'checkpoint'):
@@ -75,19 +80,20 @@ class Batch:
    record(p,f,s)
    if hasattr(self,"checkpoint"):self.checkpoint()
   def issue(p,e):
-   self.errors[p]=reason(e)
+   self.errors[p]='未提交 · '+reason(e)
    if isinstance(e,Rejected) and e.path.startswith(ROOT+'/'):self.rename.add(e.path)
   failure='未处理'
   try:
    if self.todo and not stop():
     c=cloud();c.issue=issue;c.opened=opened.add
     c.cross=self.cross
-    if hasattr(self,'jid'):
+    if hasattr(self,'jid') or getattr(self,'recovered',False):
      sid=c.thunder();need(sid,'请连接迅雷')
      account=json.loads(c.api('admin/storage/get?id='+str(int(sid)))['addition']).get('username')
      need(account,'无法核对迅雷账号')
      need(not getattr(self,'account','') or self.account==account,'原任务的迅雷账号不一致')
-     self.account=account;self.checkpoint(True)
+     self.account=account
+     if hasattr(self,'checkpoint'):self.checkpoint(True)
     c.transfer(self.todo,stop,report)
   except Exception as e:failure=reason(e)
   good={id(f) for _,f,_ in self.finished}

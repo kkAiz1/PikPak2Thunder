@@ -43,3 +43,8 @@
 !/tools_test.py
 !/block_test.py
 !/test_pin_local.py
+!/mobile_sessions.py
+!/index_move.py
+!/recovered.py
+!/names_test.py
+!/session_test.py

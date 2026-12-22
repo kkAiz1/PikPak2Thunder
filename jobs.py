@@ -10,8 +10,9 @@ def unseal(blob):
 def pairing(path,rotate=False):
  path.parent.mkdir(exist_ok=True,parents=True)
  if path.exists() and not rotate:
-  try:return unseal(path.read_bytes())
-  except Exception:pass
+  value=unseal(path.read_bytes())
+  need(isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9_-]{43}',value),'配对文件异常，请恢复原文件')
+  return value
  key=secrets.token_urlsafe(32)
  tmp=path.with_suffix('.tmp');tmp.write_bytes(seal(key));tmp.replace(path)
  return key
